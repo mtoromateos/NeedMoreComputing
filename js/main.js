@@ -311,7 +311,10 @@ function ui() {
   let m = note && performance.now() < note.until ? note : tool ? { text: tool.move ? 'Toca un hueco libre para moverla' : tool.dup ? `Toca un hueco libre para copiar ${S.byId(s, tool.dup)?.name}` : tool.part ? `${S.PARTS[tool.part].text}. Toca un hueco del rack` : tool.out ? S.OUT[tool.out].text : `Toca un hueco libre para poner: ${S.TYPES[tool.type].name}` } : scene === 'rack' ? rackHint() : S.advice(s);
   put($('msg'), m?.text ?? ''); $('msg').classList.toggle('bad', !!m?.bad); chart(); live();
 }
-function rackHint() { const n = rackNode(), x = S.specs(n, s), f = A.fmt, heat = x.heat[0] + x.heat[1]; return { bad: 18 + heat / x.cool > 105, text: `CPU ${f(x.cap[0])} y GPU ${f(x.cap[1])} Gb/s. Calor ${f(heat / x.cool)}, gasto ${f(x.idle + x.mw[0] + x.mw[1], 1)} MW${18 + heat / x.cool > 105 ? '. A tope se apagará sin agua' : ''}` }; }
+function rackHint() {
+  const n = rackNode(), x = S.specs(n, s), f = A.fmt, heat = (x.heat[0] + x.heat[1]) / x.cool; if (18 + heat > 105) return { bad: true, text: 'A tope se apagará: necesita ventilación o agua' };
+  return { text: `CPU ${f(x.cap[0])} y GPU ${f(x.cap[1])} Gb/s. Calor ${f(heat)}, gasto ${f(x.idle + x.mw[0] + x.mw[1], 1)} MW` };
+}
 function chart() { // perfil de la ola con el momento actual
   const c = $('chart'), w = c.clientWidth, h = 22; if (!w) return; const d = dpr; if (c.width !== Math.round(w * d)) { c.width = Math.round(w * d); c.height = h * d; }
   const q = c.getContext('2d'); q.setTransform(d, 0, 0, d, 0, 0); q.clearRect(0, 0, w, h); const N = 40, bw = w / N, top = S.peakOf(s, s.wave), plans = S.eventsOf(s.wave);
