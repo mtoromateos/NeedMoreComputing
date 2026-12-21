@@ -162,7 +162,7 @@ function pick(id) {
 }
 $('tabs').onclick = e => {
   const { l, m } = e.target.dataset; if (l) { layer = l; ui(); } if (!m) return; const n = rackNode(), old = n.parts.map(p => p?.m); let k = 0; for (const p of n.parts) if (S.tunes(p) && !p.x) { p.m = m; k++; }
-  if (k) { push(() => n.parts.forEach((p, i) => { if (S.tunes(p) && old[i]) p.m = old[i]; })); play.snap(); say(`${S.MODES[m].name}: ${S.MODES[m].text}`); note.until += 1200; } else say('Este rack no tiene CPU ni GPU'); ui();
+  if (k) { push(() => n.parts.forEach((p, i) => { if (S.tunes(p) && old[i]) p.m = old[i]; })); play.snap(); say(`Todo el rack en ${S.MODES[m].name.toLowerCase()}: ${S.MODES[m].text}`); note.until += 1200; } else say('Este rack no tiene CPU ni GPU'); ui();
 };
 $('nav').onclick = e => {
   wake(); const t = e.target.dataset.go; if (t === 'fuera' || t === 'sala') return scene === t || go(t); if (t === 'rack') return scene === t || go(t, (S.byId(s, rackId) ?? s.nodes.find(n => n.type === 'rack')).id); if (!t) return; const n = rackNode(); if (!n) return;
@@ -259,10 +259,10 @@ function rulesPlate(el, n) {
 function morePlate(el) {
   const f = A.fmt; let h = '', p = '', acts = []; const b1 = (t, run, cls) => acts.push([t, run, cls]);
   if (sel.slot != null) {
-    const n = rackNode(), i = sel.slot, c = n?.parts[i]; if (!c) return select(null); const d = S.PARTS[c.t], m = S.MODES[c.m]; h = d.name + (S.tunes(c) && c.m !== 'std' && !c.x ? ` con ${m.name.toLowerCase()}` : '');
-    p = c.x ? 'Se quemó por overclock al apagarse el rack. No trabaja hasta que la repares.' : d.cap ? `${f(d.cap * m.cap, 1)} Gb/s, ${f(d.mw * m.heat, 2)} MW a plena carga. ${m === S.MODES.std ? d.text + '.' : m.text[0].toUpperCase() + m.text.slice(1) + '.'}` : d.text + '.';
+    const n = rackNode(), i = sel.slot, c = n?.parts[i]; if (!c) return select(null); const d = S.PARTS[c.t], m = S.MODES[c.m]; h = d.name;
+    p = c.x ? 'Se quemó por overclock al apagarse el rack. No trabaja hasta que la repares.' : d.cap ? `${f(d.cap * m.cap, 1)} Gb/s, ${f(d.mw * m.heat, 2)} MW a plena carga. Ajuste ${m.name.toLowerCase()}: ${m.text}. Cámbialo cuando quieras, es gratis.` : d.text + '.';
     if (c.x) b1(`Reparar ${S.fixCost(s, c)}`, () => { const r = S.fixPart(s, n, i); if (fail(r)) { play.good(); plate(); } });
-    else if (d.cap) for (const k of MODES) b1(S.MODES[k].name, () => { const old = c.m; c.m = k; push(() => { c.m = old; }); play.snap(); plate(); }, c.m === k ? 'sel' : '');
+    else if (d.cap) for (const k of MODES) b1(S.MODES[k].name, () => { if (c.m === k) return; const old = c.m; c.m = k; push(() => { c.m = old; }); play.snap(); plate(); }, c.m === k ? 'sel' : '');
     b1('Quitar', () => { const r = S.dropPart(s, n, i); if (fail(r)) { push(() => { if (!n.parts[i]) { n.parts[i] = r.part; s.credits -= r.refund; } }); play.place(); select(null); } });
   } else if (sel.out) {
     const n = S.outById(s, sel.out); if (!n) return select(null); const line = s.out.lines.find(l => l.from === n.id); h = S.OUT[n.type].name; p = S.OUT[n.type].text + (n.type === 'coil' ? '' : line ? ` Llega con un ${f(100 * Math.max(0.4, 1 - (n.type === 'hub' ? 0.01 : 0.03) * S.distance(s, n, line.to)))} % de su energía.` : ' Arrastra desde aquí hasta la nave para tender la línea.');
