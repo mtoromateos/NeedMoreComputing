@@ -260,7 +260,7 @@ function morePlate(el) {
   const f = A.fmt; let h = '', p = '', acts = []; const b1 = (t, run, cls) => acts.push([t, run, cls]);
   if (sel.slot != null) {
     const n = rackNode(), i = sel.slot, c = n?.parts[i]; if (!c) return select(null); const d = S.PARTS[c.t], m = S.MODES[c.m]; h = d.name;
-    p = c.x ? 'Se quemó por overclock al apagarse el rack. No trabaja hasta que la repares.' : d.cap ? `${f(d.cap * m.cap, 1)} Gb/s, ${f(d.mw * m.heat, 2)} MW a plena carga. Ajuste ${m.name.toLowerCase()}: ${m.text}. Cámbialo cuando quieras, es gratis.` : d.text + '.';
+    p = c.x ? 'Se quemó por overclock al apagarse el rack. No trabaja hasta que la repares.' : d.cap ? `${f(d.cap * m.cap, 1)} Gb/s, ${f(d.mw * m.heat, 2)} MW a plena carga. Ajuste ${m.name.toLowerCase()}: ${m.text}. ${rackHint().bad ? `<b>${rackHint().text}.</b>` : 'Cámbialo cuando quieras, es gratis.'}` : d.text + '.';
     if (c.x) b1(`Reparar ${S.fixCost(s, c)}`, () => { const r = S.fixPart(s, n, i); if (fail(r)) { play.good(); plate(); } });
     else if (d.cap) for (const k of MODES) b1(S.MODES[k].name, () => { if (c.m === k) return; const old = c.m; c.m = k; push(() => { c.m = old; }); play.snap(); plate(); }, c.m === k ? 'sel' : '');
     b1('Quitar', () => { const r = S.dropPart(s, n, i); if (fail(r)) { push(() => { if (!n.parts[i]) { n.parts[i] = r.part; s.credits -= r.refund; } }); play.place(); select(null); } });
