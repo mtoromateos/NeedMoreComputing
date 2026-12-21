@@ -73,6 +73,7 @@ export function frame(g, x, y, w, h, color) { const l = 16; g.strokeStyle = colo
 // ---------- interior del rack ----------
 export const RACKW = 380, SLOT = 48, HEAD = 74; const L = 40, WIDE = 290;
 export const rackH = n => HEAD + n.parts.length * SLOT + 46;
+const DIAL = 222; export const onDial = x => x > L + DIAL - 4 && x < L + WIDE + 10;
 export const slotAt = (n, x, y) => { const i = Math.floor((y - HEAD) / SLOT); return x > L - 10 && x < L + WIDE + 10 && i >= 0 && i < n.parts.length ? i : -1; };
 export function part(g, t, x, y, w, h, o = {}) { // bandeja de un componente
   const on = o.load > 0.02 && !o.x, lamp = (X, c, k, n) => { for (let i = 0; i < n; i++) rect(g, X + i * 9, y + h - 14, 6, 7, on && i < Math.ceil(k * n) ? c : '#35504B'); };
@@ -84,8 +85,12 @@ export function part(g, t, x, y, w, h, o = {}) { // bandeja de un componente
   else if (t === 'mem') for (let k = 0; k < 9; k++) { rect(g, m + k * 16, y + 7, 11, h - 14, '#1F6B4B'); rect(g, m + 2 + k * 16, y + 11, 7, 6, C.ink); rect(g, m + 2 + k * 16, y + 20, 7, 6, C.ink); rect(g, m + k * 16, y + h - 10, 11, 3, C.power); }
   else if (t === 'block') { g.setLineDash([]); g.lineJoin = 'round'; g.beginPath(); g.moveTo(r, y + 11); g.lineTo(m, y + 11); g.lineTo(m, y + h / 2); g.lineTo(r - 20, y + h / 2); g.lineTo(r - 20, y + h - 11); g.lineTo(m, y + h - 11); g.strokeStyle = C.ink; g.lineWidth = 9; g.stroke(); g.strokeStyle = C.water; g.lineWidth = 5.5; g.stroke(); }
   else if (t === 'psu') { rect(g, m, y + 7, 64, h - 14, C.ink); for (let i = 0; i < 4; i++) poly(g, [[m + 6 + i * 14, y + h - 10], [m + 16 + i * 14, y + 10], [m + 22 + i * 14, y + 10], [m + 12 + i * 14, y + h - 10]], C.power); rect(g, m + 78, y + 9, 30, h - 18, C.ink); for (const k of [0, 1, 2]) rect(g, m + 83 + k * 8, y + h / 2 - 4, 4, 8, C.top); }
-  if (o.icon) return; const name = { cpu: 'CPU', gpu: 'GPU', vent: 'Ventilación', mem: 'Memoria', block: 'Agua', psu: 'Fuente' }[t]; text(g, x + 14, y + (o.m && o.m !== 'std' || o.x ? h / 2 : h / 2 + 6), name, 16);
-  if (o.x) { rect(g, x + 13, y + h / 2 + 3, 58, 15, C.jam); text(g, x + 16, y + h / 2 + 15, 'Quemada', 14, C.top); } else if (o.m && o.m !== 'std') { const oc = o.m === 'oc'; rect(g, x + 13, y + h / 2 + 3, oc ? 65 : 63, 15, oc ? C.heat : C.water); text(g, x + 16, y + h / 2 + 15, oc ? 'Overclock' : 'Undervolt', 13); }
+  if (o.icon) return; const name = { cpu: 'CPU', gpu: 'GPU', vent: 'Ventilación', mem: 'Memoria', block: 'Agua', psu: 'Fuente' }[t]; text(g, x + 14, y + (o.x ? h / 2 : h / 2 + 6), name, 16);
+  if (o.x) { rect(g, x + 13, y + h / 2 + 3, 58, 15, C.jam); text(g, x + 16, y + h / 2 + 15, 'Quemada', 14, C.top); }
+  if (o.m && !o.x && S.PARTS[t].cap) { // botón de ajuste propio de la pieza
+    const X = x + DIAL, c = { uv: C.water, std: C.ink, oc: C.heat }[o.m]; rect(g, X, y + 5, 58, h - 10, C.ink); rect(g, X + 2, y + 7, 54, h - 14, c);
+    text(g, X + 29, y + h / 2 + 1, { uv: 'UV', std: 'Normal', oc: 'OC' }[o.m], 15, o.m === 'std' ? C.top : C.ink, 'center'); ['uv', 'std', 'oc'].forEach((k, i) => rect(g, X + 13 + i * 12, y + h - 15, 8, 4, k === o.m ? (o.m === 'std' ? C.data : C.ink) : o.m === 'std' ? '#41625D' : C.top));
+  }
 }
 export function drawRack(g, s, n, v) {
   const h = n.parts.length * SLOT, x = L - 16, y = HEAD - 48, x1 = S.specs(n, s), hot = n.temp > S.HOT; rect(g, v.x0, v.y0, v.x1 - v.x0, v.y1 - v.y0, C.floor); g.strokeStyle = C.seam; g.lineWidth = 3; g.setLineDash([]); g.beginPath(); for (let k = Math.floor(v.x0 / 120) * 120; k < v.x1; k += 120) { g.moveTo(k, v.y0); g.lineTo(k, v.y1); } g.stroke();

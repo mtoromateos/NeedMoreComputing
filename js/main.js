@@ -70,6 +70,11 @@ function doOut(cell) {
 }
 function doWire(a, b) { const r = S.wire(s, a, b); if (fail(r)) { push(() => { if (s.out.lines.includes(r.line)) { s.out.lines = s.out.lines.filter(l => l !== r.line); s.credits += r.cost; } }); play.snap(); say(`Línea tendida: ${r.cost} créditos`); ui(); } }
 function doPort(id, c, r) { const n = S.byId(s, id), old = [n.c, n.r]; if (n.c === c && n.r === r) return; const x = S.movePort(s, id, c, r); if (fail(x)) { push(() => { if (!s.nodes.some(k => k !== n && k.c === old[0] && k.r === old[1])) { [n.c, n.r] = old; s.credits += x.cost; } }); play.place(); select({ port: id }); } }
+// Tocar el botón de una pieza pasa solo esa pieza al ajuste siguiente.
+function turnDial(i) {
+  const c = rackNode().parts[i], old = c.m; c.m = MODES[(MODES.indexOf(old) + 1) % 3]; push(() => { c.m = old; }); play.snap(); if (sel?.slot === i) plate();
+  note = null; ui(); // la barra muestra los totales nuevos del rack
+}
 function doPart(i) {
   const n = rackNode(); if (!n) return; if (!tool) return select(n.parts[i] ? { slot: i } : null); const t = tool.part;
   const r = S.addPart(s, n, i, t); if (fail(r)) { const p = n.parts[i]; push(() => { if (n.parts[i] === p) { n.parts[i] = null; s.credits += r.cost; } }); play.place(); if (s.credits < r.cost) tool = null; ui(); }
@@ -122,7 +127,7 @@ function up(e, cancel) {
   if (d.mode === 'slide') { const q = O.ringAt(s, w.x, w.y); return doPort(d.n, q.c, q.r); }
   if (d.mode === 'wire') { const c = O.outCell(w.x, w.y), n = S.outAt(s, c.x, c.y); if (n?.id === d.n) return; if (n) return doWire(d.n, n.id); if (S.inShip(c.x, c.y)) return doWire(d.n, 'ship'); return say('Lleva la línea hasta la nave o una subestación'); }
   if (d.far || d.mode === 'purge') return;
-  if (scene === 'rack') { const n = rackNode(), i = n ? O.slotAt(n, w.x, w.y) : -1; if (i >= 0) doPart(i); else { tool = null; select(null); ui(); } return; }
+  if (scene === 'rack') { const n = rackNode(), i = n ? O.slotAt(n, w.x, w.y) : -1; if (i >= 0 && O.onDial(w.x) && S.tunes(n.parts[i]) && !n.parts[i].x) turnDial(i); else if (i >= 0) doPart(i); else { tool = null; select(null); ui(); } return; }
   if (scene === 'fuera') {
     if (tool) return doOut(O.outCell(w.x, w.y)); if (d.mode === 'port') return select({ port: d.n }); if (d.mode === 'out') return select({ out: d.n });
     const l = lineAt(w); if (l) return select({ line: l }); if (O.ghosts(s).some(q => w.x > q.x && w.x < q.x + q.w && w.y > q.y && w.y < q.y + q.h)) return select({ grow: true }); if (O.inHull(s, w.x, w.y)) return go('sala'); return select(null);
@@ -150,7 +155,7 @@ function shop() {
   const list = items(), k = scene + rackId + s.nodes.some(n => n.type === 'rack') + list.map(i => i.id + i.name).join(), el = $('shop');
   if (k !== shopSig) {
     shopSig = k; el.innerHTML = list.map(i => `<button data-t="${i.id}"><canvas></canvas><b>${i.name}</b><span></span></button>`).join(''); el.scrollLeft = 0; [...el.children].forEach((b, j) => { list[j].icon(b.firstChild); b.onclick = () => pick(b.dataset.t); });
-    $('tabs').innerHTML = scene === 'sala' ? LAYERS.map(l => `<button data-l="${l}">${l}</button>`).join('') : scene === 'rack' ? MODES.map(m => `<button data-m="${m}">${S.MODES[m].name}</button>`).join('') : '<p></p>'; $('tabs').className = 'tabs ' + scene;
+    $('tabs').innerHTML = scene === 'sala' ? LAYERS.map(l => `<button data-l="${l}">${l}</button>`).join('') : scene === 'rack' ? MODES.map(m => `<button data-m="${m}">${{ uv: 'Todo UV', std: 'Todo normal', oc: 'Todo OC' }[m]}</button>`).join('') : '<p></p>'; $('tabs').className = 'tabs ' + scene;
     const last = S.byId(s, rackId) ?? s.nodes.find(n => n.type === 'rack'), tab = (go, t) => `<button data-go="${go}" aria-pressed="${scene === go}">${t}</button>`;
     $('nav').innerHTML = tab('fuera', 'Exterior') + tab('sala', 'Sala') + (last ? tab('rack', last.name) : '') + (scene === 'rack' ? `<span></span><button class="do" data-go="save">Guardar plano</button>${s.plans.length ? '<button class="do" data-go="paste">Pegar</button>' : ''}` : ''); el.className = scene;
   }
