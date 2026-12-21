@@ -23,6 +23,7 @@ main{flex:1;position:relative;min-height:0}
 #nav button[aria-pressed=true]{border-bottom-color:var(--data)}#nav button:focus-visible{outline-color:var(--side)}
 #nav span{flex:1}#nav .do{margin:5px 0 5px 4px;padding:0 9px;background:var(--front);color:var(--ink);border:0;font-size:14px}
 #shop.fuera button{width:84px}
+.tabs.sala button{flex:0 1 auto;padding:0 10px}.tabs.sala .new{background:var(--data);color:var(--ink)}
 .tabs.fuera p{margin:0;align-self:center;color:var(--top);font-size:17px;font-weight:800;font-stretch:80%}
 .nets{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
 .nets button{background:var(--top);border-bottom:4px solid var(--side);padding:6px 7px;text-align:left;min-height:58px}
@@ -75,5 +76,5 @@ footer{flex:none;position:relative;background:var(--sea);height:calc(166px + env
 .box ul{list-style:none;margin:0;padding:0}.box li{display:flex;gap:12px;border-top:2px solid var(--side);padding:7px 0}
 .box li b{flex:0 0 92px;font-weight:800;font-stretch:80%}.box li span{flex:1}
 .box h1{margin:0 0 2px;font-size:32px;font-weight:900;font-stretch:75%;line-height:1}.box p{margin:0 0 6px}
-@media(max-width:350px){#nav{padding:0 4px}#nav button{padding:0 8px;font-size:15px}#nav .do{padding:0 6px;font-size:13px}.hud{column-gap:10px;padding-left:10px}.hud #sla{font-size:28px}}
+@media(max-width:350px){.tabs.sala{gap:2px}.tabs.sala button{font-size:14px;padding:0 5px}#nav{padding:0 4px}#nav button{padding:0 8px;font-size:15px}#nav .do{padding:0 6px;font-size:13px}.hud{column-gap:10px;padding-left:10px}.hud #sla{font-size:28px}}
 @media(max-height:520px){footer{height:140px}.tray{height:92px}#shop span{display:none}.wave{display:none}}

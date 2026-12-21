@@ -141,21 +141,22 @@ stage.addEventListener('contextmenu', e => e.preventDefault());
 addEventListener('keydown', e => { if (e.key === 'Escape') { if (tool || sel) { tool = null; select(null); ui(); } else if (scene !== 'sala') go('sala'); } });
 
 // ---------- interfaz ----------
-const LAYERS = ['Datos', 'Calor', 'Energía'], SHOP = ['rack', 'router', 'cache', 'fan', 'pump', 'radiator', 'battery', 'generator'];
+// Cada pestaña de la sala enseña solo sus construcciones.
+const LAYERS = { Datos: { name: 'Computación', shop: ['rack', 'router', 'filter', 'cache'] }, Calor: { name: 'Refrigeración', shop: ['fan', 'pump', 'radiator'] }, 'Energía': { name: 'Energía', shop: ['generator', 'battery'] } };
 const MODES = ['uv', 'std', 'oc'], fresh = new Set(); // recién desbloqueadas
 // Cada escena llena la bandeja con lo suyo: { id, name, cost, lock, icon, tool }
 function items() {
   if (scene === 'rack') return Object.entries(S.PARTS).map(([t, d]) => ({ id: t, name: d.name === 'Bloque de agua' ? 'Agua' : d.name, cost: S.partCost(s, t), icon: c => O.icon(c, 'part', t), tool: { part: t } }));
   if (scene === 'fuera') return [{ id: 'grow', name: 'Ampliar', cost: S.expandCost(s), icon: c => O.icon(c, 'grow'), run: () => select({ grow: true }) }, ...Object.entries(S.OUT).map(([t, d]) => ({ id: t, name: d.name, cost: S.outCost(s, t), lock: S.unlocked(s, t) ? 0 : S.UNLOCK[t], icon: c => O.icon(c, 'out', t), tool: { out: t } }))];
-  const list = SHOP.map(t => ({ id: t, name: S.TYPES[t].name, cost: S.costOf(s, t), lock: S.unlocked(s, t) ? 0 : S.UNLOCK[t], icon: c => A.icon(c, t), tool: { type: t } }));
-  list.splice(1, 0, ...s.plans.map((d, i) => ({ id: `plan${i}`, name: d.name, cost: S.designCost(s, d), icon: c => A.icon(c, 'rack', d.parts), tool: { type: 'rack', design: d } }))); return list;
+  const list = LAYERS[layer].shop.map(t => ({ id: t, name: S.TYPES[t].name, cost: S.costOf(s, t), lock: S.unlocked(s, t) ? 0 : S.UNLOCK[t], icon: c => A.icon(c, t), tool: { type: t } }));
+  if (layer === 'Datos') list.splice(1, 0, ...s.plans.map((d, i) => ({ id: `plan${i}`, name: d.name, cost: S.designCost(s, d), icon: c => A.icon(c, 'rack', d.parts), tool: { type: 'rack', design: d } }))); return list;
 }
 let shopSig = ''; const chosen = i => tool && !tool.move && !tool.dup && (tool.part ?? tool.out ?? (tool.design ? `plan${s.plans.indexOf(tool.design)}` : tool.type)) === i.id;
 function shop() {
   const list = items(), k = scene + rackId + s.nodes.some(n => n.type === 'rack') + list.map(i => i.id + i.name).join(), el = $('shop');
   if (k !== shopSig) {
     shopSig = k; el.innerHTML = list.map(i => `<button data-t="${i.id}"><canvas></canvas><b>${i.name}</b><span></span></button>`).join(''); el.scrollLeft = 0; [...el.children].forEach((b, j) => { list[j].icon(b.firstChild); b.onclick = () => pick(b.dataset.t); });
-    $('tabs').innerHTML = scene === 'sala' ? LAYERS.map(l => `<button data-l="${l}">${l}</button>`).join('') : scene === 'rack' ? MODES.map(m => `<button data-m="${m}">${{ uv: 'Todo UV', std: 'Todo normal', oc: 'Todo OC' }[m]}</button>`).join('') : '<p></p>'; $('tabs').className = 'tabs ' + scene;
+    $('tabs').innerHTML = scene === 'sala' ? Object.entries(LAYERS).map(([l, d]) => `<button data-l="${l}">${d.name}</button>`).join('') : scene === 'rack' ? MODES.map(m => `<button data-m="${m}">${{ uv: 'Todo UV', std: 'Todo normal', oc: 'Todo OC' }[m]}</button>`).join('') : '<p></p>'; $('tabs').className = 'tabs ' + scene;
     const last = S.byId(s, rackId) ?? s.nodes.find(n => n.type === 'rack'), tab = (go, t) => `<button data-go="${go}" aria-pressed="${scene === go}">${t}</button>`;
     $('nav').innerHTML = tab('fuera', 'Exterior') + tab('sala', 'Sala') + (last ? tab('rack', last.name) : '') + (scene === 'rack' ? `<span></span><button class="do" data-go="save">Guardar plano</button>${s.plans.length ? '<button class="do" data-go="paste">Pegar</button>' : ''}` : ''); el.className = scene;
   }
@@ -166,7 +167,7 @@ function pick(id) {
   if (chosen(i)) tool = null; else if (i.lock) { say(`${i.name}: supera la ola ${i.lock} para usarlo`); play.no(); } else if (i.run) { tool = null; i.run(); } else if (s.credits < i.cost) { say(`Te faltan ${Math.ceil(i.cost - s.credits)} créditos`, true); play.no(); } else { tool = i.tool; note = null; } ui();
 }
 $('tabs').onclick = e => {
-  const { l, m } = e.target.dataset; if (l) { layer = l; ui(); } if (!m) return; const n = rackNode(), old = n.parts.map(p => p?.m); let k = 0; for (const p of n.parts) if (S.tunes(p) && !p.x) { p.m = m; k++; }
+  const { l, m } = e.target.dataset; if (l) { if (l !== layer && !tool?.move && !tool?.dup) tool = null; layer = l; ui(); } if (!m) return; const n = rackNode(), old = n.parts.map(p => p?.m); let k = 0; for (const p of n.parts) if (S.tunes(p) && !p.x) { p.m = m; k++; }
   if (k) { push(() => n.parts.forEach((p, i) => { if (S.tunes(p) && old[i]) p.m = old[i]; })); play.snap(); say(`Todo el rack en ${S.MODES[m].name.toLowerCase()}: ${S.MODES[m].text}`); note.until += 1200; } else say('Este rack no tiene CPU ni GPU'); ui();
 };
 $('nav').onclick = e => {
@@ -310,7 +311,7 @@ function ui() {
   put($('mw'), `${f(s.power.used, 1)} de ${f(s.power.max + s.power.batt)} MW`); $('segs').classList.toggle('over', over); const lit = Math.round(12 * Math.min(1, s.power.used / (s.power.max + s.power.batt || 1))); [...$('segs').children].forEach((e, i) => e.classList.toggle('on', i < lit));
   put($('cr'), f(Math.floor(s.credits))); put($('wave'), `Ola ${s.wave}`); put($('dc'), f(s.mix[0])); put($('dg'), f(s.mix[1])); put($('dj'), s.ddos ? f(s.junk) : ''); $('dj').previousElementSibling.hidden = !s.ddos; $('undo').disabled = !undo.length;
   if (scene === 'rack' && !rackNode()) return go('sala'); shop();
-  if (scene === 'sala') $('tabs').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b.dataset.l === layer));
+  if (scene === 'sala') $('tabs').querySelectorAll('button').forEach(b => { const l = b.dataset.l; b.setAttribute('aria-pressed', l === layer); b.classList.toggle('new', l !== layer && LAYERS[l].shop.some(t => fresh.has(t))); });
   if (scene === 'rack') { const ps = rackNode().parts.filter(p => S.tunes(p) && !p.x); $('tabs').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', ps.length > 0 && ps.every(p => p.m === b.dataset.m))); }
   if (scene === 'fuera') put($('tabs').firstChild, `Llegan ${f(s.outMW ?? 0, 1)} MW de fuera`);
   let m = note && performance.now() < note.until ? note : tool ? { text: tool.move ? 'Toca un hueco libre para moverla' : tool.dup ? `Toca un hueco libre para copiar ${S.byId(s, tool.dup)?.name}` : tool.part ? `${S.PARTS[tool.part].text}. Toca un hueco del rack` : tool.out ? S.OUT[tool.out].text : `Toca un hueco libre para poner: ${S.TYPES[tool.type].name}` } : scene === 'rack' ? rackHint() : S.advice(s);
