@@ -34,10 +34,10 @@ function blades(g, x, y, r, n, ang, f) {
 export const fmt = (v, d = 0) => v.toLocaleString('es-ES', { minimumFractionDigits: d, maximumFractionDigits: d });
 function value(n, layer, mw) {
   if (layer === 'Calor') return n.type === 'fan' || n.type === 'battery' ? '' : `${Math.round(n.temp)} °C`;
-  if (n.type === 'battery') return layer === 'Energía' ? `${n.flow > 0.05 ? '+' : ''}${fmt(n.flow || 0, 1)} MW` : `${Math.round(100 * n.charge / TYPES.battery.store)} %`;
+  if (n.type === 'battery') return layer === 'Energía' ? `${n.flow > 0.05 ? '+' : ''}${fmt(n.flow || 0, 1)} MW` : `${Math.round(100 * n.load)} %`;
   if (n.type === 'radiator') return layer === 'Energía' ? '' : `${Math.round(n.temp)} °C`;
   if (n.type === 'pump' && layer === 'Datos') return n.run === false ? 'Parada' : `${Math.round(n.temp)} °C`;
-  if (layer === 'Energía') return n.type === 'generator' ? `${TYPES.generator.mw} MW` : `${fmt(mw, 1)} MW`;
+  if (layer === 'Energía') return n.type === 'generator' ? `${mw} MW` : `${fmt(mw, 1)} MW`;
   if (n.type === 'fan') return ''; if (n.type === 'generator') return `${TYPES.generator.mw} MW`;
   if (n.type === 'rack' && n.off) return 'Apagado';
   return n.type === 'router' ? `${Math.round(n.flow)} Gb/s` : `${Math.round(n.load * 100)} %`;
@@ -95,7 +95,7 @@ export function machine(g, n, v) {
     if (!v.icon) { text(g, x + 5, y + 16, 'Radiador', 15); text(g, x + 5, y + 32, val, 15); if (v.hull) rect(g, x + 78, y + 7, 6, 22, C.water); }
   } else if (n.type === 'battery') {
     const x = X - 38, y = Y + 86; prism(g, x, y, 64, 64, 12); rect(g, x + 14, y - 13, 10, 7, C.ink); rect(g, x + 48, y - 13, 10, 7, C.ink);
-    const k = v.icon ? 0.75 : n.charge / TYPES.battery.store; rect(g, x + 6, y + 40, 52, 18, C.ink); for (let i = 0; i < 6; i++) rect(g, x + 9 + i * 8, y + 43, 6, 12, i < Math.round(k * 6) ? C.power : '#35504B');
+    const k = v.icon ? 0.75 : n.load; rect(g, x + 6, y + 40, 52, 18, C.ink); for (let i = 0; i < 6; i++) rect(g, x + 9 + i * 8, y + 43, 6, 12, i < Math.round(k * 6) ? C.power : '#35504B');
     if (!v.icon) { text(g, x + 5, y + 17, 'Batería', 15); text(g, x + 5, y + 34, val, 15); }
   } else if (n.type === 'uplink') {
     const dead = v.cut || !n.on; ell(g, X + 3, Y + 4, 25, 25, '#0A2024'); ell(g, X, Y, 25, 25, dead ? C.side : C.front);
@@ -138,7 +138,7 @@ export function trace(g, p) { g.beginPath(); p.forEach(([x, y], i) => i ? g.line
 export function drawCable(g, p, k, phase, opt = {}) {
   g.lineJoin = 'round'; g.lineCap = 'butt'; g.setLineDash([]);
   const pass = (c, w) => { g.strokeStyle = c; g.lineWidth = w; g.stroke(); };
-  const w = 10 + 3 * (k.lvl || 0), load = k.flow / cableCap(k), shut = !k.open || k.held;
+  const w = 10 + 3 * (k.lvl || 0), load = Math.min(1, k.flow / cableCap(k)), shut = !k.open || k.held;
   trace(g, p); if (opt.sel) pass(C.power, w + 12); pass('#0B1F1E', w + 5);
   if (opt.preview) { pass(opt.preview, 10); return; }
   if (shut || k.flow < 0.3) { pass(k.open ? '#2F7F56' : C.dead, w); }

@@ -16,15 +16,12 @@
     <div><small id="mw">0 de 10 MW</small><div id="segs"></div></div>
     <button id="pause" aria-label="Pausar"><svg viewBox="0 0 22 22" width="24" height="24" aria-hidden="true"><path d="M7 3v16M15 3v16" stroke="#EDF1E3" stroke-width="5"/></svg></button>
   </div>
-  <div class="wave"><span id="wave">Ola 1</span><canvas id="chart" aria-hidden="true"></canvas><span id="dem">0 Gb/s</span></div>
+  <button class="wave" aria-label="Ver las próximas olas"><span id="wave">Ola 1</span><canvas id="chart" aria-hidden="true"></canvas><span id="dem">0 Gb/s</span></button>
 </header>
 <main>
   <canvas id="stage" role="img" aria-label="Sala de máquinas. Toca una máquina para verla y arrastra entre dos para conectarlas"></canvas>
   <div id="msg" role="status"></div>
-  <div id="veil" hidden><div class="box">
-    <h1>En pausa</h1><p id="rec"></p>
-    <button id="resume">Continuar</button><button id="build">Construir en pausa</button><button id="sound">Sonido: sí</button><button id="reset">Empezar de nuevo</button>
-  </div></div>
+  <div id="veil" hidden><div class="box" role="dialog" aria-label="Menú"></div></div>
 </main>
 <footer>
   <div class="bar"><div class="tabs" id="tabs"></div><button id="speed"></button></div>
