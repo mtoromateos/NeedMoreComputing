@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Data Center</title>
+<meta name="claude:search" content="Juego de automatización y gestión para móvil y web. Diriges un centro de datos submarino: colocas racks, routers, cachés, ventiladores y generadores, tiendes cables con el dedo y evitas atascos, sobrecalentamiento y falta de energía mientras crecen las olas de datos. Estética de panel esmaltado de sala de máquinas en verde petróleo.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&amp;family=Archivo+Narrow:wght@700&amp;display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header style="padding-top:env(safe-area-inset-top,0px)">
+  <div class="hud">
+    <div><small>Servicio</small><b id="sla">100 %</b></div>
+    <div><small>Latencia</small><b id="lat">20 ms</b></div>
+    <div><small id="mw">0 de 10 MW</small><div id="segs"></div></div>
+    <button id="pause" aria-label="Pausar"><svg viewBox="0 0 22 22" width="24" height="24" aria-hidden="true"><path d="M7 3v16M15 3v16" stroke="#EDF1E3" stroke-width="5"/></svg></button>
+  </div>
+  <div class="wave"><span id="wave">Ola 1</span><canvas id="chart" aria-hidden="true"></canvas><span id="dem">0 Gb/s</span></div>
+</header>
+<main>
+  <canvas id="stage" role="img" aria-label="Sala de máquinas. Toca una máquina para verla y arrastra entre dos para conectarlas"></canvas>
+  <div id="msg" role="status"></div>
+  <div id="veil" hidden><div class="box">
+    <h1>En pausa</h1><p id="rec"></p>
+    <button id="resume">Continuar</button><button id="build">Construir en pausa</button><button id="sound">Sonido: sí</button><button id="reset">Empezar de nuevo</button>
+  </div></div>
+</main>
+<footer>
+  <div class="bar"><div class="tabs" id="tabs"></div><button id="speed"></button></div>
+  <div class="tray"><div id="shop"></div>
+    <div class="purse"><small>Créditos</small><b id="cr">0</b><button id="undo" aria-label="Deshacer"><svg viewBox="0 0 26 22" width="30" height="26" aria-hidden="true"><path d="M1 8L10 1v4h6a8 8 0 0 1 0 16H7v-5h9a3 3 0 0 0 0-6h-6v5z" fill="#10211F"/></svg></button></div></div>
+  <section id="plate" hidden aria-label="Máquina seleccionada"></section>
+</footer>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
