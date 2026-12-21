@@ -1,5 +1,20 @@
-# NeedMoreComputing (fase 1)
-Juego en solitario, sin compilación: módulos ES y Canvas 2D.
-- `js/sim.js`: simulación pura a 10 Hz; el estado es JSON. Todos los números de equilibrio están arriba.
-- `js/art.js`: dibujo. `js/main.js`: gestos, interfaz y bucle. `js/sound.js`: sonido.
-- `npm test` ejecuta las pruebas, con un bot que juega 10 minutos. `npm start` sirve el juego en el puerto 8080.
+# NeedMoreComputing (fase 2)
+
+Juego de automatización para móvil y web: un centro de datos submarino que tiene que aguantar olas de datos cada vez mayores.
+JavaScript puro con módulos ES y Canvas 2D, sin compilación.
+
+- `npm start` abre el juego en http://localhost:8080
+- `npm test` ejecuta las pruebas de la simulación
+
+## Archivos
+
+- `js/sim.js`: simulación pura a 10 Hz (tráfico, calor, energía, agua, reglas). No conoce la pantalla.
+- `js/art.js`: dibujo. `js/main.js`: gestos e interfaz. `js/sound.js`: sonidos.
+
+## Fases
+
+1. Sala jugable: cables, calor, energía, olas y cortes. Hecha.
+2. Automatización: reglas, circuito de agua, baterías, cables gruesos y averías. Hecha.
+3. Progresión: desbloqueos, mejoras, eventos y dificultad. Pendiente.
+
+El multijugador entre vecinos queda para más adelante.

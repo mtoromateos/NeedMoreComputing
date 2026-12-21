@@ -1,15 +1,15 @@
 // Piezas y cables. Todo se dibuja en unidades de mundo sobre un canvas 2D.
-import { COLS, ROWS, CABLE_CAP, HOT, TYPES, inside } from './sim.js';
+import { COLS, ROWS, HOT, TYPES, cableCap, inside } from './sim.js';
 
 export const C = { ink: '#10211F', front: '#D3DACA', top: '#EDF1E3', side: '#93A292', sea: '#0D2B31', floor: '#1F4B47', seam: '#19403C', shade: '#143632',
-  data: '#4FE07C', dataDark: '#0F5A3A', jam: '#D3123F', dead: '#6F8D86', power: '#F7C325', heat: '#FF5B35' };
+  data: '#4FE07C', dataDark: '#0F5A3A', jam: '#D3123F', dead: '#6F8D86', power: '#F7C325', water: '#5DB2EA', waterDark: '#2F7DB4', heat: '#FF5B35' };
 export const CW = 130, CH = 190, TOP = 50, W = COLS * CW, H = TOP + ROWS * CH + 20;
 const BODY = "Archivo, 'Arial Narrow', sans-serif", NARROW = "'Archivo Narrow', 'Arial Narrow', sans-serif";
 
 export const center = n => ({ x: (n.c + 0.5) * CW, y: n.r < 0 ? 8 : TOP + n.r * CH });
 export const cellAt = (x, y) => { const c = Math.floor(x / CW), r = Math.floor((y - TOP) / CH); return inside(c, r) ? { c, r } : null; };
 // caja de cada máquina dentro de su celda: [dx, dy, ancho, alto]
-const BOX = { rack: [-45, 44, 90, 130], router: [-60, 78, 120, 62], cache: [-36, 66, 72, 88], fan: [-34, 70, 68, 84], generator: [-41, 66, 82, 88], uplink: [-26, -26, 52, 52] };
+const BOX = { rack: [-45, 44, 90, 130], router: [-60, 78, 120, 62], cache: [-36, 66, 72, 88], fan: [-34, 70, 68, 84], generator: [-41, 66, 82, 88], pump: [-52, 84, 86, 72], radiator: [-50, 74, 100, 76], battery: [-38, 76, 76, 78], uplink: [-26, -26, 52, 52] };
 export function box(n) { const p = center(n), b = BOX[n.type]; return { x: p.x + b[0], y: p.y + b[1], w: b[2], h: b[3] }; }
 
 const rect = (g, x, y, w, h, f) => { g.fillStyle = f; g.fillRect(x, y, w, h); };
@@ -33,7 +33,10 @@ function blades(g, x, y, r, n, ang, f) {
 
 export const fmt = (v, d = 0) => v.toLocaleString('es-ES', { minimumFractionDigits: d, maximumFractionDigits: d });
 function value(n, layer, mw) {
-  if (layer === 'Calor') return n.type === 'fan' ? '' : `${Math.round(n.temp)} °C`;
+  if (layer === 'Calor') return n.type === 'fan' || n.type === 'battery' ? '' : `${Math.round(n.temp)} °C`;
+  if (n.type === 'battery') return layer === 'Energía' ? `${n.flow > 0.05 ? '+' : ''}${fmt(n.flow || 0, 1)} MW` : `${Math.round(100 * n.charge / TYPES.battery.store)} %`;
+  if (n.type === 'radiator') return layer === 'Energía' ? '' : `${Math.round(n.temp)} °C`;
+  if (n.type === 'pump' && layer === 'Datos') return n.run === false ? 'Parada' : `${Math.round(n.temp)} °C`;
   if (layer === 'Energía') return n.type === 'generator' ? `${TYPES.generator.mw} MW` : `${fmt(mw, 1)} MW`;
   if (n.type === 'fan') return ''; if (n.type === 'generator') return `${TYPES.generator.mw} MW`;
   if (n.type === 'rack' && n.off) return 'Apagado';
@@ -81,6 +84,19 @@ export function machine(g, n, v) {
     for (let i = 0; i < 3; i++) { const q = x + 16 + i * 19; rect(g, q - 4, y - 19, 8, 13, C.ink); for (let j = 0; j < 3; j++) rect(g, q - 4, y - 18 + j * 4.5, 8, 2.5, C.power); ell(g, q, y - 21, 4, 4, C.top); }
     rect(g, x + 6, y + 40, 58, 12, C.ink); for (let i = 0; i < 3; i++) poly(g, [[x + 6 + i * 20, y + 52], [x + 18 + i * 20, y + 40], [x + 24 + i * 20, y + 40], [x + 12 + i * 20, y + 52]], C.power);
     if (!v.icon) { text(g, x + 5, y + 17, 'Generador', 14); text(g, x + 5, y + 33, val, 15, hotTxt); }
+  } else if (n.type === 'pump') {
+    const x = X + 2, y = Y + 118; ell(g, x + 6, y + 32, 42, 8, C.shade); prism(g, x - 54, y - 14, 36, 30, 8);
+    for (let i = 0; i < 4; i++) rect(g, x - 49 + i * 7, y - 9, 2.5, 20, C.ink);
+    rect(g, x - 24, y + 20, 50, 12, C.side); ell(g, x + 4, y - 2, 30, 30, C.side); ell(g, x, y, 30, 30, C.front); ell(g, x, y, 21, 21, C.ink);
+    blades(g, x, y, 18, 5, v.icon || n.run === false ? 0 : v.t * 6 * (n.load || 0), C.water); ell(g, x, y, 4, 4, C.top);
+    if (!v.icon) text(g, x - 6, y + 48, `Bomba ${val}`, 15, C.top, 'center');
+  } else if (n.type === 'radiator') {
+    const x = X - 50, y = Y + 84; prism(g, x, y, 90, 62, 10); for (let i = 0; i < 12; i++) rect(g, x + 6 + i * 7, y + 37, 3.5, 20, C.ink);
+    if (!v.icon) { text(g, x + 5, y + 16, 'Radiador', 15); text(g, x + 5, y + 32, val, 15); if (v.hull) rect(g, x + 78, y + 7, 6, 22, C.water); }
+  } else if (n.type === 'battery') {
+    const x = X - 38, y = Y + 86; prism(g, x, y, 64, 64, 12); rect(g, x + 14, y - 13, 10, 7, C.ink); rect(g, x + 48, y - 13, 10, 7, C.ink);
+    const k = v.icon ? 0.75 : n.charge / TYPES.battery.store; rect(g, x + 6, y + 40, 52, 18, C.ink); for (let i = 0; i < 6; i++) rect(g, x + 9 + i * 8, y + 43, 6, 12, i < Math.round(k * 6) ? C.power : '#35504B');
+    if (!v.icon) { text(g, x + 5, y + 17, 'Batería', 15); text(g, x + 5, y + 34, val, 15); }
   } else if (n.type === 'uplink') {
     const dead = v.cut || !n.on; ell(g, X + 3, Y + 4, 25, 25, '#0A2024'); ell(g, X, Y, 25, 25, dead ? C.side : C.front);
     for (let i = 0; i < 8; i++) ell(g, X + 19.5 * Math.cos(i * Math.PI / 4 + 0.4), Y + 19.5 * Math.sin(i * Math.PI / 4 + 0.4), 2.6, 2.6, C.ink);
@@ -91,6 +107,11 @@ export function machine(g, n, v) {
   }
 }
 
+// Marca amarilla: esta máquina tiene reglas; con punto, alguna está actuando.
+export function ruleTag(g, n) {
+  if (!n.rules.length) return; const b = box(n), x = b.x + b.w - (n.type === 'uplink' ? 4 : 16), y = b.y + (n.type === 'uplink' ? 0 : -4), on = n.rules.some(r => Object.values(r.mem).some(Boolean));
+  rect(g, x - 2, y - 2, 24, 22, C.ink); rect(g, x, y, 20, 18, on ? C.heat : C.power); text(g, x + 10, y + 14, String(n.rules.length), 15, C.ink, 'center');
+}
 // ---------- cables ----------
 const outY = n => n.r < 0 ? 24 : center(n).y + (n.type === 'cache' ? 152 : 140);
 const inY = n => center(n).y + { rack: 46, router: 80, cache: 76 }[n.type];
@@ -117,20 +138,34 @@ export function trace(g, p) { g.beginPath(); p.forEach(([x, y], i) => i ? g.line
 export function drawCable(g, p, k, phase, opt = {}) {
   g.lineJoin = 'round'; g.lineCap = 'butt'; g.setLineDash([]);
   const pass = (c, w) => { g.strokeStyle = c; g.lineWidth = w; g.stroke(); };
-  trace(g, p); if (opt.sel) pass(C.power, 22); pass('#0B1F1E', 15);
+  const w = 10 + 3 * (k.lvl || 0), load = k.flow / cableCap(k), shut = !k.open || k.held;
+  trace(g, p); if (opt.sel) pass(C.power, w + 12); pass('#0B1F1E', w + 5);
   if (opt.preview) { pass(opt.preview, 10); return; }
-  if (!k.open || k.flow < 0.3) { pass(k.open ? '#2F7F56' : C.dead, 10); }
+  if (shut || k.flow < 0.3) { pass(k.open ? '#2F7F56' : C.dead, w); }
   else {
-    const jam = k.jam > 0.5; pass(C.data, 10);
-    g.setLineDash(jam ? [5.5, 6] : [4, 22 - 10 * k.flow / CABLE_CAP, 4, 12 - 5 * k.flow / CABLE_CAP]); g.lineDashOffset = -phase; pass(jam ? C.jam : C.dataDark, 10); g.setLineDash([]);
+    const jam = k.jam > 0.5; pass(C.data, w);
+    g.setLineDash(jam ? [5.5, 6] : [4, 22 - 10 * load, 4, 12 - 5 * load]); g.lineDashOffset = -phase; pass(jam ? C.jam : C.dataDark, w); g.setLineDash([]);
   }
   const plug = (x, y, up) => { g.save(); g.translate(x, y); if (up) g.scale(1, -1); poly(g, [[-10, -9], [10, -9], [10, -2], [6, 3], [-6, 3], [-10, -2]], C.ink); rect(g, -6, -7, 12, 2, C.side); g.restore(); };
   const [a, b] = [p[0], p[p.length - 1]]; if (a[1] > 40) plug(a[0], a[1] + 9); plug(b[0], b[1] - 1);
-  if (!k.open) { const m = p[Math.floor((p.length - 1) / 2)], q = p[Math.floor((p.length - 1) / 2) + 1], x = (m[0] + q[0]) / 2, y = (m[1] + q[1]) / 2; rect(g, x - 12, y - 12, 24, 24, C.ink); rect(g, x - 8, y - 3, 16, 6, C.heat); }
+  if (shut) { const m = p[Math.floor((p.length - 1) / 2)], q = p[Math.floor((p.length - 1) / 2) + 1], x = (m[0] + q[0]) / 2, y = (m[1] + q[1]) / 2; rect(g, x - 12, y - 12, 24, 24, C.ink); rect(g, x - 8, y - 3, 16, 6, k.open ? C.power : C.heat); }
+}
+// ---------- tuberías ----------
+export function pipePath(s, k) {
+  const a = s.nodes.find(n => n.id === k.from), b = s.nodes.find(n => n.id === k.to), p = center(a), q = center(b);
+  if (a.r === b.r && Math.abs(a.c - b.c) === 1) { const d = Math.sign(b.c - a.c), y = p.y + 122; if (a.type === 'radiator') return [[p.x + (d > 0 ? 48 : -50), y], [q.x + (d > 0 ? -52 : 34), y]]; }
+  const same = s.pipes.filter(x => x.to === b.id).sort((x, y) => center(s.nodes.find(n => n.id === x.from)).x - center(s.nodes.find(n => n.id === y.from)).x || x.id - y.id), i = same.indexOf(k) - (same.length - 1) / 2;
+  return route(p.x + (a.type === 'rack' ? 20 : 0), p.y + (a.type === 'rack' ? 172 : 146), q.x + 2 + i * 17, q.y + 92, i * 14);
+}
+export function drawPipe(g, p, t, opt = {}) {
+  g.lineJoin = 'round'; g.lineCap = 'butt'; g.setLineDash([]); const pass = (c, w) => { g.strokeStyle = c; g.lineWidth = w; g.stroke(); };
+  trace(g, p); if (opt.sel) pass(C.power, 25); pass('#0B1F1E', 18); pass(C.water, 13); g.setLineDash([14, 26]); g.lineDashOffset = -t * 26; pass(C.waterDark, 13); g.setLineDash([]);
+  g.save(); g.translate(-3, -1); trace(g, p); pass('#C4E5FA', 2.5); g.restore();
+  for (const [[x, y], [x2, y2]] of [[p[0], p[1]], [p[p.length - 1], p[p.length - 2]]]) { const flat = Math.abs(y2 - y) < Math.abs(x2 - x), sx = Math.sign(x2 - x) * 5, sy = Math.sign(y2 - y) * 5; if (flat) { rect(g, x + sx - 3, y - 12, 6, 24, C.top); rect(g, x + sx + 1, y - 12, 2, 24, C.side); } else { rect(g, x - 12, y + sy - 3, 24, 6, C.top); rect(g, x - 12, y + sy + 1, 24, 2, C.side); } }
 }
 export function powerLine(g, a, b, t) { // del generador a cada máquina
   const p = center(a), q = center(b), y = p.y + 182, x = q.x - 62, yb = q.y + 122;
-  trace(g, [[p.x - 45, p.y + 122], [p.x - 62, p.y + 122], [p.x - 62, y], [x, y], [x, yb], [q.x - (b.type === 'cache' || b.type === 'fan' ? 34 : b.type === 'router' ? 60 : 45), yb]]);
+  trace(g, [[p.x - 45, p.y + 122], [p.x - 62, p.y + 122], [p.x - 62, y], [x, y], [x, yb], [q.x - ({ cache: 34, fan: 34, battery: 36, pump: 50, router: 60 }[b.type] ?? 45), yb]]);
   g.lineJoin = 'miter'; g.setLineDash([]); g.strokeStyle = '#0B1F1E'; g.lineWidth = 8; g.stroke(); g.strokeStyle = C.power; g.lineWidth = 4; g.stroke();
 }
 
@@ -148,7 +183,7 @@ export function room(g, v) {
 }
 // Calor: trama de puntos que crecen con la temperatura del suelo.
 export function heatDots(nodes, strong) {
-  const p = new Path2D(), src = nodes.filter(n => n.type !== 'uplink' && n.type !== 'fan' && n.temp > (strong ? 34 : 70)).map(n => ({ x: center(n).x, y: center(n).y + 110, k: strong ? (n.temp - 26) / 68 : (n.temp - 64) / 26 }));
+  const p = new Path2D(), src = nodes.filter(n => ['rack', 'router', 'cache', 'generator'].includes(n.type) && n.temp > (strong ? 34 : 70)).map(n => ({ x: center(n).x, y: center(n).y + 110, k: strong ? (n.temp - 26) / 68 : (n.temp - 64) / 26 }));
   if (!src.length) return p;
   for (let j = 0; j * 9 + 26 < H; j++) for (let i = 0; i * 9 + 6 < W; i++) {
     const x = 6 + i * 9 + (j % 2) * 4.5, y = 26 + j * 9; let t = 0;
@@ -168,7 +203,7 @@ export function bracket(g, n, color) {
   g.stroke();
 }
 export function icon(canvas, type) {
-  const d = Math.min(3, devicePixelRatio || 1), n = { type, c: 0, r: 0, lvl: 0, temp: 20, load: 0.6 }, b = box(n); canvas.width = 60 * d; canvas.height = 48 * d;
+  const d = Math.min(3, devicePixelRatio || 1), n = { type, c: 0, r: 0, lvl: 0, temp: 20, load: 0.6, charge: 60, rules: [] }, b = box(n); canvas.width = 60 * d; canvas.height = 48 * d;
   const g = canvas.getContext('2d'), z = Math.min(54 / b.w, 46 / b.h) * d; g.setTransform(z, 0, 0, z, 30 * d - (b.x + b.w / 2) * z, 24 * d - (b.y + b.h / 2) * z);
   const keep = { ...C }; Object.assign(C, { front: '#BECAB8', top: '#F8FAF1', side: '#7D8E7D', shade: '#AEBBAA' }); machine(g, n, { icon: true, layer: 'Datos', t: 0.4, mw: 0 }); Object.assign(C, keep);
 }

@@ -2,18 +2,23 @@
 // `state` es JSON puro y todo cambia a través de las funciones exportadas.
 
 export const DT = 0.1;            // 10 Hz
-export const COLS = 5, ROWS = 5;
+export const COLS = 5, ROWS = 6;
 export const WAVE = 60;           // segundos por ola
-export const CABLE_CAP = 60;      // Gb/s por cable
+export const CABLE_CAP = 60;      // Gb/s por cable; engrosarlo suma otro tanto
+export const CABLE_UP = [60, 120];
+export const cableCap = k => CABLE_CAP * (1 + (k.lvl ?? 0));
 export const HOT = 85, TRIP = 100, RESTART = 60, AMBIENT = 18;
-const PRICE = 0.075, CACHEABLE = 0.3, UPLINK_BUFFER = 150;
+const PRICE = 0.075, CACHEABLE = 0.3, UPLINK_BUFFER = 90;
 
 export const TYPES = {
   uplink:    { name: 'Entrada', outs: 3, ins: 0 },
   rack:      { name: 'Rack', cost: 300, outs: 0, ins: 3, cap: [40, 60, 85], cool: [1, 1.35, 1.75], up: [250, 450], q: 20 },
-  router:    { name: 'Router', cost: 120, outs: 4, ins: 3, cap: [120, 200, 300], up: [150, 300], q: 40 },
+  router:    { name: 'Router', cost: 120, outs: 4, ins: 3, cap: [120, 200, 300], up: [150, 300], q: [40, 65, 100] },
   cache:     { name: 'Caché', cost: 200, outs: 2, ins: 3, cap: [30], up: [], q: 20 },
   fan:       { name: 'Ventilador', cost: 90, outs: 0, ins: 0, up: [] },
+  pump:      { name: 'Bomba', cost: 220, outs: 0, ins: 0, up: [], racks: 4, rads: 2 },
+  radiator:  { name: 'Radiador', cost: 180, outs: 0, ins: 0, up: [] },
+  battery:   { name: 'Batería', cost: 260, outs: 0, ins: 0, up: [], store: 80, out: 6, charge: 3 },
   generator: { name: 'Generador', cost: 400, outs: 0, ins: 0, up: [], mw: 10 },
 };
 
@@ -22,7 +27,7 @@ export function newGame() {
     v: 1, t: 0, wave: 1, waveT: 0, waveServed: 0, waveLost: 0, best: 0,
     credits: 400, nextId: 1, racks: 0, cut: null, purged: false,
     demand: 0, served: 0, latency: 20, power: { used: 0, max: 0 }, brown: 1,
-    history: [], nodes: [], cables: [],
+    history: [], nodes: [], cables: [], pipes: [], fault: false,
   };
   const n = add(s, 'uplink', 1, -1); n.name = 'Entrada norte'; n.on = true;
   const u = add(s, 'uplink', 3, -1); u.name = 'Entrada sur'; u.on = false;
@@ -32,8 +37,16 @@ export function newGame() {
   return s;
 }
 
+// Completa partidas guardadas con versiones anteriores.
+export function migrate(s) {
+  s.pipes ??= []; s.fault ??= false; s.power.batt ??= 0;
+  for (const n of s.nodes) { n.rules ??= []; if (n.type === 'battery') n.charge ??= 0; }
+  return s;
+}
+
 function add(s, type, c, r) {
-  const n = { id: s.nextId++, type, c, r, lvl: 0, q: 0, temp: AMBIENT + 4, load: 0, flow: 0, off: false, purging: false };
+  const n = { id: s.nextId++, type, c, r, lvl: 0, q: 0, temp: AMBIENT + 4, load: 0, flow: 0, off: false, purging: false, rules: [] };
+  if (type === 'battery') n.charge = 0;
   n.name = TYPES[type].name;
   if (type === 'rack') n.name += ' ' + (++s.racks);
   s.nodes.push(n);
@@ -45,6 +58,7 @@ export const byId = (s, id) => s.nodes.find(n => n.id === id);
 export const at = (s, c, r) => s.nodes.find(n => n.c === c && n.r === r);
 export const inside = (c, r) => c >= 0 && c < COLS && r >= 0 && r < ROWS;
 export const capOf = n => TYPES[n.type].cap?.[n.lvl] ?? 0;
+export const queueOf = n => { const q = TYPES[n.type].q; return n.type === 'uplink' ? UPLINK_BUFFER : Array.isArray(q) ? q[n.lvl] : q; };
 export const upgradeCost = n => TYPES[n.type].up?.[n.lvl] ?? null;
 export function refundOf(n) {
   const t = TYPES[n.type]; let paid = t.cost ?? 0;
@@ -72,9 +86,11 @@ export function removeNode(s, id) {
   if (!n || n.type === 'uplink') return { err: 'No se puede quitar' };
   const cables = s.cables.filter(k => k.from === id || k.to === id), refund = refundOf(n);
   s.cables = s.cables.filter(k => !cables.includes(k));
+  const pipes = s.pipes.filter(k => k.from === id || k.to === id);
+  s.pipes = s.pipes.filter(k => !pipes.includes(k));
   s.nodes = s.nodes.filter(k => k !== n);
   s.credits += refund;
-  return { node: n, cables, refund };
+  return { node: n, cables, pipes, refund };
 }
 export function removeCable(s, id) {
   const k = s.cables.find(x => x.id === id);
@@ -86,6 +102,12 @@ export function upgrade(s, id) {
   if (s.credits < cost) return { err: 'Faltan créditos' };
   s.credits -= cost; n.lvl++; return { node: n, cost };
 }
+export function upgradeCable(s, id) {
+  const k = s.cables.find(x => x.id === id), cost = CABLE_UP[k.lvl ?? 0];
+  if (cost == null) return { err: 'Ya está al máximo' };
+  if (s.credits < cost) return { err: 'Faltan créditos' };
+  s.credits -= cost; k.lvl = (k.lvl ?? 0) + 1; return { cable: k, cost };
+}
 function reaches(s, from, to) {
   const seen = new Set(), todo = [from];
   while (todo.length) {
@@ -95,12 +117,24 @@ function reaches(s, from, to) {
   }
   return false;
 }
+// Tuberías: siempre entre una bomba y un rack o un radiador.
+function canPipe(s, a, b) {
+  if (a.type === 'pump') [a, b] = [b, a];
+  if (a.type !== 'rack' && a.type !== 'radiator') return { err: 'La bomba se conecta a racks y radiadores' };
+  if (s.pipes.some(k => k.from === a.id && k.to === b.id)) return { err: 'Ya están conectadas' };
+  if (s.pipes.some(k => k.from === a.id)) return { err: `${a.name} ya tiene bomba` };
+  const max = a.type === 'rack' ? TYPES.pump.racks : TYPES.pump.rads;
+  if (s.pipes.filter(k => k.to === b.id && byId(s, k.from).type === a.type).length >= max) return { err: `Una bomba admite ${max} ${a.type === 'rack' ? 'racks' : 'radiadores'}` };
+  return { from: a.id, to: b.id, pipe: true };
+}
 // Comprueba un cable entre dos nodos; si se tiró al revés, lo da la vuelta.
 export function canConnect(s, idA, idB) {
   let a = byId(s, idA), b = byId(s, idB);
   if (!a || !b || a === b) return { err: 'Lleva el cable hasta otra máquina' };
+  if (a.type === 'pump' || b.type === 'pump') return canPipe(s, a, b);
   let A = TYPES[a.type], B = TYPES[b.type];
   if (!A.outs || !B.ins) { [a, b] = [b, a]; [A, B] = [B, A]; }
+  if (a.type === 'radiator' || b.type === 'radiator') return { err: 'El radiador se conecta a una bomba' };
   if (!A.outs || !B.ins) return { err: 'Esas máquinas no se conectan entre sí' };
   if (s.cables.some(k => (k.from === a.id && k.to === b.id) || (k.from === b.id && k.to === a.id))) return { err: 'Ya están conectadas' };
   if (s.cables.filter(k => k.from === a.id).length >= A.outs) return { err: `${a.name}: no quedan salidas` };
@@ -110,6 +144,7 @@ export function canConnect(s, idA, idB) {
 }
 export function connect(s, idA, idB) {
   const r = canConnect(s, idA, idB); if (r.err) return r;
+  if (r.pipe) { const k = { id: s.nextId++, from: r.from, to: r.to }; s.pipes.push(k); return { pipe: k }; }
   const k = cable(s, r.from, r.to); s.cables.push(k); return { cable: k };
 }
 
@@ -125,10 +160,53 @@ export function cutPlan(wave) {
   return { uplink: wave % 4 === 1 ? 0 : 1, from: 32, to: 46, warn: 20 };
 }
 
-const thermal = T => T <= HOT ? 1 : Math.max(0.4, 1 - 0.6 * (T - HOT) / (TRIP - HOT));
+// Desde la ola 6, una de cada dos deja los generadores a un tercio de potencia.
+export function faultPlan(wave) { return wave < 6 || wave % 2 ? null : { from: 33, to: 45, warn: 18 }; }
+
+// ---------- reglas ----------
+// hot:   no enviar a un rack caliente          { val: °C, to: id | 0 (cualquiera) }
+// over:  salida de reserva, según la cola      { val: %, to: id }
+// first: salida preferente                     { to: id }
+// purge: el rack se purga solo                 { val: °C, to: °C }
+// save:  la bomba solo gira si hace falta      { val: °C }
+export const RULES = {
+  uplink: ['over', 'first'], router: ['hot', 'over', 'first'], rack: ['purge'], pump: ['save'],
+};
+export const VALUES = { hot: [80, 85, 90, 95], over: [50, 65, 80], purge: [80, 85, 90, 95], purgeTo: [45, 55, 65], save: [50, 60, 70] };
+export const MAX_RULES = 3;
+export const outsOf = (s, n) => s.cables.filter(k => k.from === n.id).map(k => byId(s, k.to));
+export function addRule(s, id, type) {
+  const n = byId(s, id), outs = outsOf(s, n), racks = outs.filter(m => m.type === 'rack');
+  if (!RULES[n.type]?.includes(type)) return { err: 'Esa regla no sirve aquí' };
+  if (n.rules.length >= MAX_RULES) return { err: `Máximo ${MAX_RULES} reglas` };
+  if (n.rules.some(r => r.type === type) && type !== 'over') return { err: 'Esa regla ya está puesta' };
+  if (type === 'hot' && !racks.length) return { err: 'Conecta antes un rack' };
+  if ((type === 'over' || type === 'first') && outs.length < 2) return { err: 'Hacen falta dos salidas' };
+  const used = n.rules.map(r => r.to), free = outs.filter(m => !used.includes(m.id)).pop() ?? outs[outs.length - 1];
+  const rule = { hot: { val: 85, to: 0 }, over: { val: 65, to: free?.id }, first: { to: (outs.find(m => m.type === 'cache') ?? outs[0])?.id }, purge: { val: 90, to: 55 }, save: { val: 60 } }[type];
+  n.rules.push({ type, ...rule, mem: {} }); return { rule: n.rules[n.rules.length - 1] };
+}
+function applyRules(s) {
+  for (const k of s.cables) { k.held = false; k.first = false; }
+  for (const n of s.nodes) {
+    if (n.type === 'rack') n.auto = false; if (n.type === 'pump') n.run = true;
+    for (const r of n.rules) {
+      const hyst = (key, on, off) => (r.mem[key] = on || (!!r.mem[key] && !off));
+      const outs = s.cables.filter(k => k.from === n.id);
+      if (r.type === 'hot') { for (const k of outs) { const t = byId(s, k.to); if (t.type === 'rack' && (!r.to || r.to === t.id) && hyst(t.id, t.temp > r.val, t.temp < r.val - 8)) k.held = true; } }
+      if (r.type === 'over') { const q = 100 * n.q / queueOf(n), on = hyst('q', q > r.val, q < r.val / 4); for (const k of outs) if (k.to === r.to && !on) k.held = true; }
+      if (r.type === 'first') { for (const k of outs) if (k.to === r.to) k.first = true; }
+      if (r.type === 'purge') n.auto = hyst('t', n.temp > r.val, n.temp <= r.to);
+      if (r.type === 'save') { const ts = s.pipes.filter(p => p.to === n.id).map(p => byId(s, p.from)).filter(t => t.type === 'rack').map(t => t.temp); n.run = hyst('t', ts.some(t => t > r.val), ts.every(t => t < r.val - 12)); }
+    }
+  }
+}
+
+const thermal = T => T <= HOT ? 1 : Math.max(0.15, 1 - 0.85 * (T - HOT) / (TRIP - HOT));
 
 export function nodePower(n) {
   if (n.type === 'rack') return n.off ? 0.1 : 0.3 + 0.04 * n.flow;
+  if (n.type === 'pump') return n.run === false ? 0.1 : 0.8;
   return { router: 0.5, cache: 0.5, fan: 0.3 }[n.type] ?? 0;
 }
 
@@ -166,6 +244,10 @@ export function step(s) {
   const plan = cutPlan(s.wave), cutNow = plan && s.waveT >= plan.from && s.waveT < plan.to ? ups[plan.uplink].id : null;
   if (cutNow !== s.cut) { s.cut = cutNow; ev.push({ type: cutNow ? 'cut' : 'mended' }); }
 
+  const bad = faultPlan(s.wave), fault = !!bad && s.waveT >= bad.from && s.waveT < bad.to;
+  if (fault !== s.fault) { s.fault = fault; ev.push({ type: fault ? 'fault' : 'repaired' }); }
+  applyRules(s);
+
   // demanda
   s.demand = demandAt(s.wave, s.waveT) * (1 + 0.04 * Math.sin(s.t * 1.3) + 0.03 * Math.sin(s.t * 0.37));
   const live = ups.filter(u => u.on && u.id !== s.cut);
@@ -177,16 +259,21 @@ export function step(s) {
   }
 
   // energía
-  s.power.max = s.nodes.reduce((a, n) => a + (n.type === 'generator' ? TYPES.generator.mw : 0), 0);
+  s.power.max = s.nodes.reduce((a, n) => a + (n.type === 'generator' ? TYPES.generator.mw * (fault ? 1 / 3 : 1) : 0), 0);
   s.power.used = s.nodes.reduce((a, n) => a + nodePower(n), 0);
-  s.brown = s.power.used > s.power.max ? s.power.max / s.power.used : 1;
+  let need = Math.max(0, s.power.used - s.power.max), spare = Math.max(0, s.power.max - s.power.used); s.power.batt = 0;
+  for (const n of s.nodes) if (n.type === 'battery') {
+    const B = TYPES.battery, give = Math.min(need, B.out, n.charge / DT), take = Math.min(spare, B.charge, (B.store - n.charge) / DT);
+    n.charge += (take - give) * DT; need -= give; spare -= take; s.power.batt += give; n.load = n.charge / B.store; n.flow = take - give;
+  }
+  s.brown = need > 1e-6 ? (s.power.max + s.power.batt) / s.power.used : 1;
 
   // datos: primero consume quien está al final, así deja hueco a los de arriba
   let cacheable = CACHEABLE * s.demand * DT;
   for (const n of order(s).reverse()) {
     const cap = n.type === 'uplink' ? 1e9 : capOf(n);
     if (n.type === 'rack') {
-      const eff = n.off || n.purging ? 0 : cap * thermal(n.temp) * s.brown;
+      const eff = n.off || n.purging || n.auto ? 0 : cap * thermal(n.temp) * s.brown;
       const p = Math.min(n.q, eff * DT); n.q -= p; served += p;
       n.flow = ema(n.flow, p / DT, 0.2); n.load = n.flow / cap;
       continue;
@@ -197,10 +284,14 @@ export function step(s) {
       const p = Math.min(n.q, cap * DT * s.brown, cacheable);
       n.q -= p; served += p; cacheable -= p; n.flow = ema(n.flow, p / DT, 0.2); n.load = n.flow / cap;
     }
-    const outs = s.cables.filter(k => k.from === n.id && k.open);
+    const outs = s.cables.filter(k => k.from === n.id && k.open && !k.held);
     const want = Math.min(n.q, n.type === 'cache' ? 1e9 : cap * DT * (n.type === 'router' ? s.brown : 1));
-    const rooms = outs.map(k => { const t = byId(s, k.to); return Math.max(0, Math.min(CABLE_CAP * DT, TYPES[t.type].q - t.q)); });
-    const r = share(want, rooms);
+    const rooms = outs.map(k => { const t = byId(s, k.to); return Math.max(0, Math.min(cableCap(k) * DT, queueOf(t) - t.q)); });
+    const r = { out: rooms.map(() => 0), left: want };
+    for (const first of [true, false]) { // las salidas preferentes se llenan antes
+      const idx = outs.map((_, i) => i).filter(i => !!outs[i].first === first), p = share(r.left, idx.map(i => rooms[i]));
+      idx.forEach((i, j) => { r.out[i] = p.out[j]; }); r.left = p.left;
+    }
     outs.forEach((k, i) => {
       byId(s, k.to).q += r.out[i]; moved += r.out[i];
       k.flow = ema(k.flow, r.out[i] / DT, 0.2);
@@ -210,20 +301,28 @@ export function step(s) {
     if (n.type === 'router') { n.flow = ema(n.flow, moved / DT, 0.2); n.load = n.flow / cap; }
     if (n.type === 'uplink') n.flow = ema(n.flow, moved / DT, 0.2);
   }
-  for (const k of s.cables) if (!k.open) { k.flow = ema(k.flow, 0, 0.3); k.jam = ema(k.jam, 0, 0.3); }
+  for (const k of s.cables) if (!k.open || k.held) { k.flow = ema(k.flow, 0, 0.3); k.jam = ema(k.jam, 0, 0.3); }
 
   // calor
+  // El agua recoge calor de los racks y lo suelta por los radiadores: contra el casco rinden el doble.
+  const water = new Map();
+  for (const n of s.nodes) if (n.type === 'pump') {
+    const ends = s.pipes.filter(p => p.to === n.id).map(p => byId(s, p.from)), g = n.run === false ? 0 : 0.9 * s.brown;
+    let q = 0; for (const e of ends) { if (e.type === 'rack') { water.set(e.id, [n.temp, g]); q += g * (e.temp - n.temp); } else { q -= (e.c === 0 || e.c === COLS - 1 ? 3 : 1.5) * (g / 0.9) * (n.temp - 8); e.temp = n.temp; } }
+    n.temp += (q + 0.2 * (AMBIENT - n.temp)) / 12 * DT; n.load = g / 0.9;
+  }
   const T0 = new Map(s.nodes.map(n => [n.id, n.temp]));
   for (const n of s.nodes) {
-    if (n.type === 'uplink' || n.type === 'fan') continue;
+    if (['uplink', 'fan', 'pump', 'radiator', 'battery'].includes(n.type)) continue;
     const near = s.nodes.filter(m => m.type !== 'uplink' && Math.abs(m.c - n.c) + Math.abs(m.r - n.r) === 1);
     const fans = near.filter(m => m.type === 'fan').length;
-    const amb = AMBIENT + 0.1 * near.reduce((a, m) => a + (m.type === 'fan' ? 0 : Math.max(0, T0.get(m.id) - AMBIENT)), 0);
+    const amb = AMBIENT + 0.1 * near.reduce((a, m) => a + (['fan', 'pump', 'radiator', 'battery'].includes(m.type) ? 0 : Math.max(0, T0.get(m.id) - AMBIENT)), 0);
     const cool = (TYPES[n.type].cool?.[n.lvl] ?? 1) + 0.35 * fans;
-    const rise = n.type === 'rack' ? 68 * n.flow / 40 : n.type === 'generator' ? 22 * Math.min(1, s.power.used / (s.power.max || 1)) : 25 * n.load;
+    const rise = n.type === 'rack' ? 80 * n.flow / 40 : n.type === 'generator' ? 22 * Math.min(1, s.power.used / (s.power.max || 1)) : 25 * n.load;
     n.temp += (amb + rise / cool - n.temp) / 20 * DT;
     if (n.type !== 'rack') continue;
-    if (n.purging) { n.temp = Math.max(28, n.temp - 16 * DT); s.purged = true; }
+    const [wt, wg] = water.get(n.id) ?? [0, 0]; n.temp -= wg * (n.temp - wt) / 20 * DT;
+    if (n.purging || n.auto) { n.temp = Math.max(28, n.temp - 16 * DT); s.purged = true; }
     if (!n.off && n.temp >= TRIP) { n.off = true; ev.push({ type: 'trip', id: n.id }); }
     else if (n.off && n.temp <= RESTART) { n.off = false; ev.push({ type: 'restart', id: n.id }); }
   }
@@ -257,22 +356,31 @@ export function service(s) {
 export function advice(s) {
   const racks = s.nodes.filter(n => n.type === 'rack'), ups = s.nodes.filter(n => n.type === 'uplink');
   const off = racks.find(n => n.off); if (off) return { bad: true, text: `${off.name} se ha apagado por calor. Mantenlo pulsado para purgarlo` };
+  if (s.fault && s.brown < 1) return { bad: true, text: 'Avería: los generadores dan un tercio. Una batería cubriría el bache' };
   if (s.brown < 1) return { bad: true, text: 'Falta energía: todo va más lento. Añade un generador' };
   const dry = ups.find(u => u.on && !s.cables.some(k => k.from === u.id));
   if (dry) return { bad: true, text: `${dry.name} sin cable: llévala a un router` };
   if (s.cut) return { bad: true, text: `${byId(s, s.cut).name} cortada: todo llega por la otra` };
   const hot = racks.filter(n => n.temp > HOT).sort((a, b) => b.temp - a.temp)[0];
-  if (hot) return { bad: true, text: `${hot.name} a ${Math.round(hot.temp)} °C. Mantenlo pulsado para purgarlo` };
+  if (hot && !hot.auto) return { bad: true, text: `${hot.name} a ${Math.round(hot.temp)} °C. Púrgalo, o ponle ventilador o bomba con radiador` };
+  const pump = s.nodes.find(n => n.type === 'pump' && !s.pipes.some(p => p.to === n.id && byId(s, p.from).type === 'radiator'));
+  if (pump) return { text: 'La bomba necesita un radiador: arrastra de una a otro. Junto al casco rinde el doble' };
+  const dryPump = s.nodes.find(n => n.type === 'pump' && !s.pipes.some(p => p.to === n.id && byId(s, p.from).type === 'rack'));
+  if (dryPump) return { text: 'Arrastra de la bomba a los racks que quieras enfriar' };
   const plan = cutPlan(s.wave);
   if (plan && s.waveT > plan.warn && s.waveT < plan.from) return { bad: true, text: `${ups[plan.uplink].name} se corta en ${Math.ceil(plan.from - s.waveT)} s` };
+  const bad = faultPlan(s.wave);
+  if (bad && s.waveT > bad.warn && s.waveT < bad.from) return { bad: true, text: `Los generadores bajan a un tercio en ${Math.ceil(bad.from - s.waveT)} s` };
   const lone = racks.find(n => !s.cables.some(k => k.to === n.id));
   if (lone) return { text: `Arrastra desde el router hasta ${lone.name} para tender el cable` };
-  const full = s.cables.find(k => k.jam > 0.6 && k.flow > CABLE_CAP * 0.95);
-  if (full) return { bad: true, text: `Cable lleno (${CABLE_CAP} Gb/s) en ${byId(s, full.from).name}: tiende otro hacia otra máquina` };
+  const full = s.cables.find(k => k.jam > 0.6 && k.flow > cableCap(k) * 0.95);
+  if (full) return { bad: true, text: `Cable lleno en ${byId(s, full.from).name}: tócalo para engrosarlo o tiende otro` };
   if (s.cables.some(k => k.jam > 0.6)) return { bad: true, text: 'Hay un atasco: añade un rack o reparte por otro cable' };
   if (racks.length < 3) return s.credits < TYPES.rack.cost
     ? { text: `Los datos servidos dan créditos. Con ${TYPES.rack.cost} podrás poner otro rack` }
     : { text: 'Toca Rack y luego un hueco libre de la sala' };
+  if (s.wave === 2 && !s.nodes.some(n => n.rules.length)) return { text: 'Toca el router y luego Reglas: la sala puede cuidarse sola' };
+  if (s.wave === 5 && !s.nodes.some(n => n.type === 'battery')) return { text: 'En la ola 6 fallarán los generadores un momento. Prepara una batería' };
   if (s.wave === 3) return { text: 'En la ola 4 se abre la entrada sur. Deja sitio para un router' };
   return null;
 }

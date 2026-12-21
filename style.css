@@ -29,7 +29,7 @@ footer{flex:none;position:relative;background:var(--sea);height:calc(166px + env
 .tabs button:focus-visible{outline-color:var(--side)}
 .tray{display:flex;height:118px;background:var(--front)}
 #shop{flex:1;display:flex;overflow-x:auto;scrollbar-width:none;padding-left:4px}#shop::-webkit-scrollbar{display:none}
-#shop button{flex:none;width:78px;padding:6px 0 0;display:flex;flex-direction:column;align-items:center;border-top:5px solid transparent}
+#shop button{flex:none;width:69px;padding:6px 0 0;display:flex;flex-direction:column;align-items:center;border-top:5px solid transparent}
 #shop canvas{width:60px;height:48px}
 #shop b{font-size:14px;font-weight:800;font-stretch:80%}#shop span{font-size:13px}
 #shop button.poor{opacity:.5}#shop button[aria-pressed=true]{background:var(--top);border-top-color:var(--ink)}
@@ -42,12 +42,17 @@ footer{flex:none;position:relative;background:var(--sea);height:calc(166px + env
 #plate .row{display:flex;align-items:flex-start;gap:8px}#plate .row>div{flex:1}
 #plate p{margin:3px 0 0;font-size:15px;min-height:2.6em}
 .x{width:44px;height:44px;margin:-6px -6px 0 0;display:grid;place-items:center}
-.acts{display:flex;gap:6px;margin-top:auto}
-.acts button,.box button{flex:1;min-height:54px;padding:4px 6px;background:var(--ink);color:var(--top);font-size:15px;font-weight:700;font-stretch:85%;line-height:1.15}
+.acts{display:flex;flex-wrap:wrap;gap:6px;margin-top:auto}
+.acts button,.box button{flex:1 1 80px;min-height:50px;padding:4px 6px;background:var(--ink);color:var(--top);font-size:15px;font-weight:700;font-stretch:85%;line-height:1.15}
 .acts button:focus-visible,.box button:focus-visible{outline-color:var(--heat)}
 .acts button:disabled{background:var(--side);color:var(--ink)}
-.acts .hot{flex:1.6;background:var(--heat);color:var(--ink);font-weight:800;touch-action:none}
+.acts .hot{flex:2 1 180px;background:var(--heat);color:var(--ink);font-weight:800;touch-action:none}
 .acts .hot:active{background:var(--top)}
+#plate ul{list-style:none;margin:0;padding:0;overflow-y:auto}
+#plate li{display:flex;align-items:center;gap:6px;border-top:2px solid var(--side);padding:4px 0 4px 10px;font-size:16px;line-height:1.35}
+#plate li.act{box-shadow:inset 6px 0 var(--heat)}
+#plate li>div{flex:1}#plate li>div button{min-height:40px;padding:0 1px;font-weight:800;text-decoration:underline 3px;text-underline-offset:5px}
+#plate .del{width:40px;height:44px;display:grid;place-items:center}#plate .del svg{width:15px;height:15px}
 #veil{position:absolute;inset:0;display:grid;place-items:center;background:rgba(13,43,49,.55);z-index:2}
 .box{width:min(320px,calc(100% - 32px));background:var(--front);border-bottom:7px solid var(--side);padding:20px;display:flex;flex-direction:column;gap:8px}
 .box h1{margin:0 0 2px;font-size:32px;font-weight:900;font-stretch:75%;line-height:1}.box p{margin:0 0 6px}

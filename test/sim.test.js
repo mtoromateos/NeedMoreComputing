@@ -45,6 +45,53 @@ test('cable cerrado no lleva datos', () => {
 test('el estado sobrevive a guardarse', () => {
   const s = S.newGame(); run(s, 30); const c = JSON.parse(JSON.stringify(s)); run(s, 30); run(c, 30); assert.deepEqual(c, s);
 });
+
+// Sala de referencia: tres routers cruzados, cuatro racks de nivel 2, dos circuitos de agua, baterías y reglas.
+function designed({ rules = true, water = true, battery = true } = {}) {
+  const s = S.newGame(); s.credits = 1e5; const f = (t, c, r) => S.place(s, t, c, r).node, link = (a, b) => assert.match(S.connect(s, a.id, b.id).err ?? 'Ya están', /Ya están/, `${a.name}-${b.name}`);
+  const [n, u] = of(s, 'uplink'), [r1] = of(s, 'router'), [a, b] = of(s, 'rack');
+  const r2 = f('router', 3, 0), r3 = f('router', 2, 2), c = f('cache', 0, 0), k3 = f('rack', 3, 1), k4 = f('rack', 4, 1); f('generator', 4, 0);
+  for (const r of [r1, r2, r3]) { link(n, r); link(u, r); for (const k of [a, b, k3, r === r1 ? c : k4]) link(r, k); S.upgrade(s, r.id); }
+  for (const k of [a, b, k3, k4]) S.upgrade(s, k.id);
+  for (const k of s.cables) { S.upgradeCable(s, k.id); S.upgradeCable(s, k.id); }
+  if (water) { const p1 = f('pump', 1, 2), p2 = f('pump', 3, 2), w1 = f('radiator', 0, 2), w2 = f('radiator', 4, 2); for (const [x, y] of [[p1, w1], [p2, w2], [p1, a], [p1, b], [p2, k3], [p2, k4]]) link(x, y); }
+  if (battery) { f('battery', 0, 4); f('battery', 1, 4); }
+  if (rules) { for (const r of [r1, r2, r3]) assert.ok(S.addRule(s, r.id, 'hot').rule); assert.ok(S.addRule(s, r1.id, 'first').rule); for (const k of [a, b, k3, k4]) S.addRule(s, k.id, 'purge'); }
+  return s;
+}
+const waves = (s, from, n) => { s.wave = from; s.waveT = 0; return run(s, n * 60 + 0.5).filter(e => e.type === 'wave').map(e => e.ok); };
+
+test('una sala bien diseñada aguanta sola cortes y averías', () => {
+  const s = designed(), ok = waves(s, 9, 9); console.log('sola:', ok.map(x => (x * 100).toFixed(1)).join(' '));
+  assert.equal(ok.length, 9); assert.ok(ok.every(x => x >= 0.99), ok.join()); assert.ok(of(s, 'rack').every(n => !n.off));
+});
+test('sin agua ni reglas, la misma sala se cae', () => {
+  const s = designed({ rules: false, water: false, battery: false }), ok = waves(s, 13, 5); console.log('desnuda:', ok.map(x => (x * 100).toFixed(1)).join(' ')); assert.ok(ok.some(x => x < 0.9));
+});
+test('agua: enfría, y junto al casco más', () => {
+  const temp = col => { const s = S.newGame(); s.credits = 1e4; const k = of(s, 'rack')[0]; if (col != null) { const p = S.place(s, 'pump', 1, 2).node, w = S.place(s, 'radiator', col, 3).node; S.connect(s, p.id, k.id); S.connect(s, w.id, p.id); } run(s, 55); return k.temp; };
+  const none = temp(null), mid = temp(2), hull = temp(0); assert.ok(hull < mid && mid < none - 10, [none, mid, hull].join());
+});
+test('tuberías: límites y máquinas válidas', () => {
+  const s = S.newGame(); s.credits = 1e4; const p = S.place(s, 'pump', 1, 2).node, [ro] = of(s, 'router'), [k] = of(s, 'rack'), w = S.place(s, 'radiator', 0, 2).node;
+  assert.ok(S.canConnect(s, ro.id, p.id).err); assert.ok(S.canConnect(s, w.id, k.id).err); assert.ok(S.connect(s, p.id, k.id).pipe);
+  const q = S.place(s, 'pump', 2, 2).node; assert.match(S.canConnect(s, q.id, k.id).err, /ya tiene bomba/);
+  const out = S.removeNode(s, p.id); assert.equal(out.pipes.length, 1); assert.equal(s.pipes.length, 0);
+});
+test('la batería cubre un bache y se vuelve a cargar', () => {
+  const s = S.newGame(); s.credits = 1e4; const b = S.place(s, 'battery', 0, 3).node; run(s, 40); assert.ok(b.charge > 60);
+  const g = of(s, 'generator')[0]; s.nodes = s.nodes.filter(n => n !== g); run(s, 5); assert.equal(s.brown, 1); run(s, 60); assert.ok(s.brown < 1 && b.charge < 1); s.nodes.push(g); run(s, 20); assert.ok(b.charge > 10);
+});
+test('regla de calor: aparta el rack y lo recupera', () => {
+  const s = S.newGame(), [ro] = of(s, 'router'), [a] = of(s, 'rack'); S.addRule(s, ro.id, 'hot'); a.temp = 88; run(s, 1); const k = s.cables.find(k => k.to === a.id); assert.ok(k.held); run(s, 25); assert.ok(!k.held);
+});
+test('regla de reserva: solo abre con cola', () => {
+  const s = S.newGame(), [ro] = of(s, 'router'), [, b] = of(s, 'rack'), r = S.addRule(s, ro.id, 'over').rule; r.to = b.id; const k = s.cables.find(k => k.to === b.id);
+  run(s, 8); assert.ok(k.flow < 0.1); run(s, 34); assert.ok(k.flow > 5);
+});
+test('partidas de la fase 1 se abren', () => {
+  const s = S.newGame(); delete s.pipes; delete s.fault; s.nodes.forEach(n => delete n.rules); run(S.migrate(s), 30); assert.ok(s.credits > 400);
+});
 test('un jugador que amplía con cabeza aguanta 10 minutos', () => {
   const s = S.newGame(), log = [];
   const find = t => of(s, t), rank = [[3,1],[1,3],[2,3],[3,3],[4,1],[0,3],[4,3],[0,1]], fans = [[0,1],[2,2],[3,2],[0,2],[4,2],[4,4]];
