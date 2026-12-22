@@ -21,6 +21,12 @@ main{flex:1;position:relative;min-height:0}
 #nav{flex:none;display:flex;gap:2px;height:44px;padding:0 8px;background:var(--sea)}
 #nav button{padding:0 12px;color:var(--top);font-size:16px;font-weight:800;font-stretch:80%;white-space:nowrap;border-bottom:5px solid transparent}
 #nav button[aria-pressed=true]{border-bottom-color:var(--data)}#nav button:focus-visible{outline-color:var(--side)}
+#nav button{position:relative}#nav button.warn::after{content:'';position:absolute;top:6px;right:0;width:10px;height:10px;background:#FF3D62}
+#goal{flex:none;display:flex;align-items:center;gap:8px;padding:5px 8px 5px 14px;background:var(--top);border-bottom:4px solid var(--side)}#goal[hidden]{display:none}
+#goal p{flex:1;margin:0;font-size:14px;font-weight:700;line-height:1.25}#goal button{flex:none;min-height:40px;padding:0 8px;background:var(--ink);color:var(--top);font-size:13px;font-weight:800;font-stretch:80%}
+.plan{display:flex;gap:6px}.plan input{flex:1;width:0;min-height:46px;padding:0 9px;border:0;border-bottom:4px solid var(--side);border-radius:0;background:var(--top);color:var(--ink);font:800 17px Archivo,sans-serif;user-select:text;-webkit-user-select:text}
+.box .plan button{flex:none;min-height:46px;padding:0 11px}
+.picks{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}.box .picks button{min-height:52px;background:var(--top);color:var(--ink);border-bottom:4px solid var(--side)}.picks b,.picks span{display:block}.box .picks button[aria-pressed=true]{background:var(--data);border-bottom-color:var(--ink)}
 #nav span{flex:1}#nav .do{margin:5px 0 5px 4px;padding:0 9px;background:var(--front);color:var(--ink);border:0;font-size:14px}
 #shop.fuera button{width:84px}
 .tabs.sala button{flex:0 1 auto;padding:0 10px}.tabs.sala .new{background:var(--data);color:var(--ink)}
@@ -77,4 +83,5 @@ footer{flex:none;position:relative;background:var(--sea);height:calc(166px + env
 .box li b{flex:0 0 92px;font-weight:800;font-stretch:80%}.box li span{flex:1}
 .box h1{margin:0 0 2px;font-size:32px;font-weight:900;font-stretch:75%;line-height:1}.box p{margin:0 0 6px}
 @media(max-width:350px){.tabs.sala{gap:2px}.tabs.sala button{font-size:14px;padding:0 5px}#nav{padding:0 4px}#nav button{padding:0 8px;font-size:15px}#nav .do{padding:0 6px;font-size:13px}.hud{column-gap:10px;padding-left:10px}.hud #sla{font-size:28px}}
+@media(max-height:660px){#goal{padding:3px 6px 3px 10px}#goal p{font-size:13px}#goal button{min-height:36px}}
 @media(max-height:520px){footer{height:140px}.tray{height:92px}#shop span{display:none}.wave{display:none}}

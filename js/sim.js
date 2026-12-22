@@ -35,7 +35,7 @@ export const TYPES = {
 
 export function newGame(diff = 'normal', seed = Math.floor(Math.random() * 2 ** 31)) {
   const s = {
-    v: 1, cols: 4, rows: 4, out: { nodes: [], lines: [] }, plans: [], src: [0, 0, 0, 0], junk: 0, mix: [0, 0], ddos: false, fee: 0, t: 0, wave: 1, waveT: 0, waveServed: 0, waveLost: 0, best: 0,
+    v: 1, guide: 0, cols: 4, rows: 4, out: { nodes: [], lines: [] }, plans: [], src: [0, 0, 0, 0], junk: 0, mix: [0, 0], ddos: false, fee: 0, t: 0, wave: 1, waveT: 0, waveServed: 0, waveLost: 0, best: 0,
     diff, seed, perks: {}, offer: null, picks: 0, fails: 0, over: false,
     credits: diffOf({ diff }).credits, nextId: 1, racks: 0, cut: null, purged: false,
     demand: 0, served: 0, latency: 20, power: { used: 0, max: 10, batt: 0 }, brown: 1,
@@ -51,7 +51,7 @@ export function newGame(diff = 'normal', seed = Math.floor(Math.random() * 2 ** 
 
 // Completa partidas guardadas con versiones anteriores.
 export function migrate(s) {
-  s.pipes ??= []; s.fault ??= false; s.power.batt ??= 0;
+  s.guide ??= null; s.pipes ??= []; s.fault ??= false; s.power.batt ??= 0;
   s.diff ??= 'normal'; s.seed ??= Math.floor(Math.random() * 2 ** 31); s.perks ??= {}; s.offer ??= null; s.fails ??= 0; s.over ??= false; s.rush ??= false; s.warm ??= false;
   for (const n of s.nodes) { n.rules ??= []; if (n.type === 'battery') n.charge ??= 0; }
   if (!s.cols) { // hasta la fase 3: sala fija de 5 × 6, racks sin interior y agua en circuito cerrado
@@ -464,13 +464,13 @@ export function advice(s) {
   if (full) return { bad: true, text: `Cable lleno en ${byId(s, full.from).name}: tócalo para engrosarlo o tiende otro` };
   if (s.cables.some(k => k.jam > 0.6)) return { bad: true, text: 'Hay un atasco: añade un rack o reparte por otro cable' };
   if (racks.length < 3) return s.credits < costOf(s, 'rack')
-    ? { text: `Los datos servidos dan créditos. Con ${costOf(s, 'rack')} podrás poner otro rack` }
-    : { text: 'Toca Rack y luego un hueco libre de la sala' };
-  if (s.wave === 2) return { text: 'En la ola 3 llegan peticiones GPU: abre un rack y prepara una' };
-  const free = s.cols * s.rows - s.nodes.filter(n => inside(s, n.c, n.r)).length; if (free < 3) return { text: 'Queda poco sitio: sal al exterior y amplía la nave' };
-  if (s.wave === 3 && s.waveT < 30 && unlocked(s, 'rules') && !s.nodes.some(n => n.rules.length)) return { text: 'Toca el router y luego Reglas: la sala puede cuidarse sola' };
-  if (s.wave === 5 && !s.nodes.some(n => n.type === 'filter')) return { text: 'En la ola 6 llega un ataque DDoS. Pon un filtro entre la entrada y el router' };
-  if (s.wave === 4 && !s.nodes.some(n => n.type === 'pump')) return { text: 'Novedad: una bomba con toma y desagüe enfría hasta 4 racks' };
-  if (s.wave === 3) return { text: 'En la ola 4 se abre la entrada B. Deja sitio para un router' };
+    ? { lesson: true, text: `Los datos servidos dan créditos. Con ${costOf(s, 'rack')} podrás poner otro rack` }
+    : { lesson: true, text: 'Toca Rack y luego un hueco libre de la sala' };
+  if (s.wave === 2) return { lesson: true, text: 'En la ola 3 llegan peticiones GPU: abre un rack y prepara una' };
+  const free = s.cols * s.rows - s.nodes.filter(n => inside(s, n.c, n.r)).length; if (free < 3) return { lesson: true, text: 'Queda poco sitio: sal al exterior y amplía la nave' };
+  if (s.wave === 3 && s.waveT < 30 && unlocked(s, 'rules') && !s.nodes.some(n => n.rules.length)) return { lesson: true, text: 'Toca el router y luego Reglas: la sala puede cuidarse sola' };
+  if (s.wave === 5 && !s.nodes.some(n => n.type === 'filter')) return { lesson: true, text: 'En la ola 6 llega un ataque DDoS. Pon un filtro entre la entrada y el router' };
+  if (s.wave === 4 && !s.nodes.some(n => n.type === 'pump')) return { lesson: true, text: 'Novedad: una bomba con toma y desagüe enfría hasta 4 racks' };
+  if (s.wave === 3) return { lesson: true, text: 'En la ola 4 se abre la entrada B. Deja sitio para un router' };
   return null;
 }

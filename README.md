@@ -12,6 +12,7 @@ JavaScript puro con módulos ES y Canvas 2D, sin compilación.
 - `js/progress.js`: dificultad, desbloqueos, mejoras y sucesos por ola. Aquí se ajusta el equilibrio.
 - `js/rack.js`: componentes, undervolt/overclock, planos y copias de racks.
 - `js/outside.js`: exterior de la nave: generación, líneas eléctricas, bocas del casco y ampliaciones.
+- `js/guide.js`: objetivos de las primeras olas.
 - `js/route.js`: busca el camino de cables, tuberías y líneas para que no pisen ninguna máquina.
 - `js/art.js`: dibujo de la sala. `js/scenes.js`: dibujo del exterior y del interior del rack. `js/main.js`: gestos e interfaz. `js/sound.js`: sonidos.
 

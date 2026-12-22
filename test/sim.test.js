@@ -1,5 +1,6 @@
 import test from 'node:test'; import assert from 'node:assert/strict';
 import * as S from '../js/sim.js';
+import * as G from '../js/guide.js';
 const run = (s, sec, f) => { const ev = []; for (let i = 0; i < sec * 10; i++) { f?.(s); ev.push(...S.step(s)); } return ev; };
 // Sala con todo desbloqueado.
 const game = (diff) => { const s = S.newGame(diff, 7); s.best = 30; s.cols = 5; s.rows = 6; of(s, 'drain')[0].c = 5; return s; };
@@ -184,4 +185,22 @@ test('ningún cable ni tubería pasa por una máquina, ni con la sala llena', as
   check(S.newGame('normal', 1), 'inicial'); const s = designed(); check(s, 'diseñada');
   for (let r = 0; r < s.rows; r++) for (let c = 0; c < s.cols; c++) if (!S.at(s, c, r)) S.place(s, 'rack', c, r); const ro = of(s, 'router'), ra = of(s, 'rack'); for (const a of ro) for (const b of ra) S.connect(s, a.id, b.id); check(s, 'llena');
   S.movePort(s, of(s, 'uplink')[0].id, 2, s.rows); S.movePort(s, of(s, 'intake')[0].id, 0, -1); check(s, 'bocas movidas');
+});
+
+test('la guía avanza, premia una vez y se puede ocultar', () => {
+  const s = S.newGame('normal', 1); assert.equal(G.goal(s).n, 1); assert.equal(G.advance(s), 0);
+  s.nodes.find(n => n.type === 'rack').parts[4] = { t: 'gpu', m: 'oc' };
+  assert.equal(G.advance(s), 0, 'los objetivos van en orden');
+  s.credits = 1000; const r = S.place(s, 'rack', 3, 3).node; S.connect(s, s.nodes.find(n => n.type === 'router').id, r.id);
+  const had = s.credits; assert.equal(G.advance(s), 3); assert.equal(s.credits, had + 3 * G.PRIZE); assert.match(G.goal(s).text, /Supera la ola/);
+  G.hide(s); assert.equal(G.goal(s), null); G.show(s); assert.equal(G.goal(s).n, 4); assert.equal(s.credits, had + 3 * G.PRIZE);
+  const old = S.newGame('normal', 1); delete old.guide; assert.equal(G.goal(S.migrate(old)), null);
+});
+
+test('un plano se pega en varios racks o en ninguno', () => {
+  const s = S.newGame('normal', 1), racks = s.nodes.filter(n => n.type === 'rack'), d = S.copyDesign(racks[0]); d.parts[4] = { t: 'gpu', m: 'oc' }; d.parts[5] = { t: 'vent', m: 'std' };
+  const each = S.pasteCost(s, racks[0], d); s.credits = each * 2 - 1;
+  assert.ok(S.pasteMany(s, racks, d).err); assert.equal(racks[0].parts[4], null); assert.equal(s.credits, each * 2 - 1);
+  s.credits = each * 2; const r = S.pasteMany(s, racks, d); assert.equal(r.cost, each * 2); assert.equal(s.credits, 0);
+  assert.equal(racks[1].parts[4].m, 'oc'); assert.notEqual(racks[0].parts[4], racks[1].parts[4]); assert.equal(r.before[0].parts[4], null);
 });

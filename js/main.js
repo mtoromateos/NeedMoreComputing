@@ -2,6 +2,7 @@
 import * as S from './sim.js';
 import * as A from './art.js';
 import * as O from './scenes.js';
+import * as G from './guide.js';
 import { sound, wake, play } from './sound.js';
 
 const $ = id => document.getElementById(id), SLOTS = [1, 2, 3], keyOf = i => `sala-submarina-${i}`, CURRENT = 'sala-submarina-actual';
@@ -151,14 +152,15 @@ function items() {
   const list = LAYERS[layer].shop.map(t => ({ id: t, name: S.TYPES[t].name, cost: S.costOf(s, t), lock: S.unlocked(s, t) ? 0 : S.UNLOCK[t], icon: c => A.icon(c, t), tool: { type: t } }));
   if (layer === 'Datos') list.splice(1, 0, ...s.plans.map((d, i) => ({ id: `plan${i}`, name: d.name, cost: S.designCost(s, d), icon: c => A.icon(c, 'rack', d.parts), tool: { type: 'rack', design: d } }))); return list;
 }
-let shopSig = ''; const chosen = i => tool && !tool.move && !tool.dup && (tool.part ?? tool.out ?? (tool.design ? `plan${s.plans.indexOf(tool.design)}` : tool.type)) === i.id;
+let shopSig = ''; const esc = t => String(t).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+const chosen = i => tool && !tool.move && !tool.dup && (tool.part ?? tool.out ?? (tool.design ? `plan${s.plans.indexOf(tool.design)}` : tool.type)) === i.id;
 function shop() {
-  const list = items(), k = scene + rackId + s.nodes.some(n => n.type === 'rack') + list.map(i => i.id + i.name).join(), el = $('shop');
+  const list = items(), k = scene + rackId + !!s.plans.length + s.nodes.some(n => n.type === 'rack') + list.map(i => i.id + i.name).join(), el = $('shop');
   if (k !== shopSig) {
-    shopSig = k; el.innerHTML = list.map(i => `<button data-t="${i.id}"><canvas></canvas><b>${i.name}</b><span></span></button>`).join(''); el.scrollLeft = 0; [...el.children].forEach((b, j) => { list[j].icon(b.firstChild); b.onclick = () => pick(b.dataset.t); });
+    shopSig = k; el.innerHTML = list.map(i => `<button data-t="${i.id}"><canvas></canvas><b>${esc(i.name)}</b><span></span></button>`).join(''); el.scrollLeft = 0; [...el.children].forEach((b, j) => { list[j].icon(b.firstChild); b.onclick = () => pick(b.dataset.t); });
     $('tabs').innerHTML = scene === 'sala' ? Object.entries(LAYERS).map(([l, d]) => `<button data-l="${l}">${d.name}</button>`).join('') : scene === 'rack' ? MODES.map(m => `<button data-m="${m}">${{ uv: 'Todo UV', std: 'Todo normal', oc: 'Todo OC' }[m]}</button>`).join('') : '<p></p>'; $('tabs').className = 'tabs ' + scene;
     const last = S.byId(s, rackId) ?? s.nodes.find(n => n.type === 'rack'), tab = (go, t) => `<button data-go="${go}" aria-pressed="${scene === go}">${t}</button>`;
-    $('nav').innerHTML = tab('fuera', 'Exterior') + tab('sala', 'Sala') + (last ? tab('rack', last.name) : '') + (scene === 'rack' ? `<span></span><button class="do" data-go="save">Guardar plano</button>${s.plans.length ? '<button class="do" data-go="paste">Pegar</button>' : ''}` : ''); el.className = scene;
+    $('nav').innerHTML = tab('fuera', 'Exterior') + tab('sala', 'Sala') + (last ? tab('rack', last.name) : '') + (scene === 'rack' ? `<span></span><button class="do" data-go="save">Copiar</button>${s.plans.length ? '<button class="do" data-go="plans">Planos</button>' : ''}` : ''); el.className = scene;
   }
   list.forEach((i, j) => { const b = el.children[j]; b.setAttribute('aria-pressed', !!chosen(i)); b.classList.toggle('lock', !!i.lock); b.classList.toggle('new', !i.lock && fresh.has(i.id)); b.classList.toggle('poor', !i.lock && s.credits < i.cost); put(b.lastChild, i.lock ? `Ola ${i.lock}` : String(i.cost)); });
 }
@@ -171,9 +173,9 @@ $('tabs').onclick = e => {
   if (k) { push(() => n.parts.forEach((p, i) => { if (S.tunes(p) && old[i]) p.m = old[i]; })); play.snap(); say(`Todo el rack en ${S.MODES[m].name.toLowerCase()}: ${S.MODES[m].text}`); note.until += 1200; } else say('Este rack no tiene CPU ni GPU'); ui();
 };
 $('nav').onclick = e => {
-  wake(); const t = e.target.dataset.go; if (t === 'fuera' || t === 'sala') return scene === t || go(t); if (t === 'rack') return scene === t || go(t, (S.byId(s, rackId) ?? s.nodes.find(n => n.type === 'rack')).id); if (!t) return; const n = rackNode(); if (!n) return;
-  if (t === 'save') { const d = S.copyDesign(n), count = k => d.parts.filter(p => p?.t === k).length; d.name = [[count('cpu'), 'CPU'], [count('gpu'), 'GPU']].filter(([k]) => k).map(([k, x]) => `${k} ${x}`).join(' ') || 'Vacío'; s.plans.unshift(d); s.plans.length = Math.min(3, s.plans.length); play.good(); say('Plano guardado: está en la bandeja de la sala, junto al rack'); note.until += 1500; }
-  if (t === 'paste') { const old = S.copyDesign(n), oldParts = n.parts, r = S.paste(s, n, s.plans[0]); if (fail(r)) { push(() => { n.lvl = old.lvl; n.parts = oldParts; s.credits += r.cost; fit(); }); play.place(); say(r.cost > 0 ? `Plano pegado: ${r.cost} créditos` : 'Plano pegado'); fit(); } } ui();
+  wake(); const t = e.target.dataset.go; if (t === 'fuera' || t === 'sala') return scene === t || go(t); if (t === 'rack') return scene === t || go(t, rackTab().id); if (!t) return; const n = rackNode(); if (!n) return;
+  if (t === 'save') { const d = S.copyDesign(n), count = k => d.parts.filter(p => p?.t === k).length; d.name = [[count('cpu'), 'CPU'], [count('gpu'), 'GPU']].filter(([k]) => k).map(([k, x]) => `${k} ${x}`).join(' ') || 'Vacío'; s.plans.unshift(d); s.plans.length = Math.min(3, s.plans.length); play.good(); store.set(); say('Plano guardado: está en la bandeja de la sala, junto al rack'); note.until += 1500; }
+  if (t === 'plans') return menu('plans');
 };
 function setSpeed(v) {
   speed = v; $('speed').setAttribute('aria-label', `Velocidad ×${v}. Tocar para cambiar`);
@@ -194,20 +196,38 @@ const olas = n => `${n} ${n === 1 ? 'ola' : 'olas'}`, cap1 = t => t[0].toUpperCa
 const forecast = n => [0, 1, 2].slice(0, n).map(i => { const w = s.wave + i, e = S.eventsOf(w).map(S.eventText); return `<li><b>Ola ${w}</b><span>${S.gpuBase(w) ? `CPU ${A.fmt(S.peakOf(s, w) * (1 - S.gpuBase(w)))}, GPU ${A.fmt(S.peakOf(s, w) * S.gpuBase(w))}` : `CPU ${A.fmt(S.peakOf(s, w))}`} Gb/s${e.length ? `. ${cap1(e.join(' y '))}` : ''}</span></li>`; }).join('');
 const VIEWS = {
   pause: () => ({ h: 'En pausa', p: `Sala ${slot}, ${S.diffOf(s).name.toLowerCase()}. ${s.best ? `Has superado ${olas(s.best)}.` : 'Meta: superar la ola ' + S.GOAL + '.'}${S.diffOf(s).lives ? ` Fallos: ${s.fails} de ${S.diffOf(s).lives}.` : ''}`,
-    b: [['Continuar', () => setPause(false)], ['Construir en pausa', () => setPause(true, false)], ['Próximas olas', () => menu('next')], ['Mejoras', () => menu('perks')], ['Salas', () => menu('rooms')], [`Sonido: ${sound.on ? 'sí' : 'no'}`, () => { sound.on = !sound.on; if (sound.on) play.snap(); menu('pause'); }]] }),
+    b: [['Continuar', () => setPause(false)], ['Construir en pausa', () => setPause(true, false)], ['Próximas olas', () => menu('next')], ['Mejoras', () => menu('perks')], ['Planos', () => menu('plans')], ['Salas', () => menu('rooms')], [`Guía: ${G.active(s) ? 'sí' : 'no'}`, () => { if (G.active(s)) G.hide(s); else G.show(s); store.set(); ui(); menu('pause'); }], [`Sonido: ${sound.on ? 'sí' : 'no'}`, () => { sound.on = !sound.on; if (sound.on) play.snap(); menu('pause'); }]] }),
   next: () => ({ h: 'Próximas olas', list: forecast(3), b: [['Continuar', () => setPause(false)], ['Construir en pausa', () => setPause(true, false)]] }),
   perks: () => { const own = Object.keys(S.PERKS).filter(k => S.perk(s, k)); return { h: 'Mejoras', p: own.length ? '' : 'Todavía ninguna. Eliges una cada dos olas superadas.', list: own.map(k => `<li><b>${S.PERKS[k].name} ${S.perk(s, k)} de ${S.MAX_PERK}</b><span>${S.PERKS[k].text}${S.perk(s, k) > 1 ? ' (por nivel)' : ''}</span></li>`).join(''), b: [['Volver', () => menu('pause')]] }; },
   offer: () => ({ h: 'Elige una mejora', p: `Es para toda la sala. ${s.picks > 1 ? `Te quedan ${s.picks} por elegir.` : ''}`, cards: s.offer.map(k => [S.PERKS[k].name + (S.perk(s, k) ? ` (nivel ${S.perk(s, k) + 1})` : ''), S.PERKS[k].text, () => { S.choose(s, k); play.good(); store.set(); setPause(false); ui(); }]), after: `<h2>Lo que viene</h2><ul>${forecast(2)}</ul>`, b: [['Ver la sala antes de elegir', () => setPause(true, false)]] }),
   goal: () => ({ h: 'Sala completada', p: `Has superado la ola ${S.GOAL} en ${S.diffOf(s).name.toLowerCase()}. Puedes seguir: las olas no paran de crecer.`, b: [['Seguir con esta sala', () => setPause(false)], ['Salas', () => menu('rooms')]] }),
+  plans: () => ({ h: 'Planos', p: s.plans.length ? 'Toca un nombre para cambiarlo.' : 'Todavía ninguno. Abre un rack y toca Copiar.',
+    body: s.plans.map((d, i) => `<div class="plan"><input data-name="${i}" value="${esc(d.name)}" maxlength="12" aria-label="Nombre del plano"><button data-apply="${i}">Aplicar</button><button data-wipe="${i}">Borrar</button></div>`).join(''),
+    bind: box => {
+      box.querySelectorAll('[data-name]').forEach(e => e.oninput = () => { s.plans[+e.dataset.name].name = e.value.trim() || 'Plano'; store.set(); shopSig = ''; });
+      box.querySelectorAll('[data-apply]').forEach(b => b.onclick = () => { picked = new Set(scene === 'rack' ? [rackId] : []); menu('apply', +b.dataset.apply); });
+      box.querySelectorAll('[data-wipe]').forEach(b => b.onclick = () => { s.plans.splice(+b.dataset.wipe, 1); if (tool?.design) tool = null; undo = []; shopSig = ''; store.set(); ui(); menu('plans'); });
+    }, b: [['Volver', back]] }),
+  apply: i => { const d = s.plans[i], racks = s.nodes.filter(n => n.type === 'rack'), chosenRacks = racks.filter(n => picked.has(n.id)), total = chosenRacks.reduce((a, n) => a + S.pasteCost(s, n, d), 0);
+    return { h: `Aplicar ${esc(d.name)}`, p: `Marca los racks. Tienes ${A.fmt(Math.floor(s.credits))} créditos.`,
+      body: `<div class="picks">${racks.map(n => `<button data-pick="${n.id}" aria-pressed="${picked.has(n.id)}"><b>${n.name}</b><span>${S.pasteCost(s, n, d)}</span></button>`).join('')}</div>`,
+      bind: box => box.querySelectorAll('[data-pick]').forEach(b => b.onclick = () => { const id = +b.dataset.pick; if (!picked.delete(id)) picked.add(id); const y = box.scrollTop; menu('apply', i); box.scrollTop = y; }),
+      b: [[chosenRacks.length ? `Aplicar a ${chosenRacks.length} por ${total}` : 'Elige algún rack', () => applyPlan(d, chosenRacks)], ['Marcar todos', () => { picked = new Set(racks.map(n => n.id)); menu('apply', i); }], ['Volver', () => menu('plans')]] }; },
   over: () => ({ h: 'Sala cerrada', p: `Tres fallos. Has superado ${olas(s.best)}.`, b: [['Empezar otra aquí', () => menu('new')], ['Salas', () => menu('rooms')]] }),
   rooms: () => ({ h: 'Salas', cards: SLOTS.map(i => { const d = i === slot && live0 ? s : store.get(i); return [`Sala ${i}${i === slot && live0 ? ' (abierta)' : ''}`, d ? `${S.diffOf(d).name}. ${d.over ? `Cerrada tras ${olas(d.best)}` : `Ola ${d.wave}`}` : 'Vacía', () => { if (i === slot && live0) return setPause(false); store.set(); if (d) open(d, i); else menu('new', i); }]; }), b: [...(live0 ? [['Empezar de nuevo esta sala', () => menu('wipe')]] : []), ['Volver', () => menu(!live0 ? 'new' : s.over ? 'over' : 'pause')]] }),
   wipe: () => ({ h: `¿Borrar la sala ${slot}?`, p: 'Perderás todo lo construido en ella.', b: [['Borrar y empezar', () => menu('new')], ['No, volver', () => menu('rooms')]] }),
   new: i => ({ h: live0 || i ? `Sala ${i ?? slot} nueva` : 'Data Center', p: live0 || i ? 'Elige la dificultad.' : `Dirige un centro de datos bajo el mar. Meta: superar la ola ${S.GOAL}.`, cards: Object.entries(S.DIFFS).map(([k, d]) => [d.name, d.text, () => open(S.newGame(k), i ?? slot)]), b: live0 || SLOTS.some(j => store.get(j)) ? [['Volver', () => menu('rooms')]] : [] }),
 };
+let resume = false, picked = new Set(); // `resume`: cómo estaba la pausa antes de abrir el menú
+const back = () => resume ? setPause(true, false) : setPause(false);
+function applyPlan(d, racks) {
+  if (!racks.length) return; const r = S.pasteMany(s, racks, d); if (r.err) { say(r.err, true); play.no(); back(); return; }
+  push(() => { for (const x of r.before) { x.n.lvl = x.lvl; x.n.parts = x.parts; } s.credits += r.cost; fit(); }); play.place(); store.set(); say(`Plano aplicado a ${racks.length} ${racks.length === 1 ? 'rack' : 'racks'}${r.cost > 0 ? `: ${r.cost} créditos` : ''}`); back(); fit(); ui();
+}
 function menu(name, arg) {
-  if (live0) store.set(); endPurge(); paused = true; pauseIcon(); const v = VIEWS[name](arg), box = $('veil').firstElementChild, acts = [...(v.cards ?? []).map(c => c[2]), ...v.b.map(b => b[1])];
-  box.innerHTML = `<h1>${v.h}</h1>${v.p ? `<p>${v.p}</p>` : ''}${v.cards ? `<div class="cards">${v.cards.map(([t, d]) => `<button><b>${t}</b><span>${d}</span></button>`).join('')}</div>` : ''}${v.list ? `<ul>${v.list}</ul>` : ''}${v.after ?? ''}<div class="btns">${v.b.map(([t]) => `<button>${t}</button>`).join('')}</div>`;
-  box.querySelectorAll('button').forEach((b, i) => { b.onclick = () => { wake(); acts[i](); }; }); $('veil').hidden = false; box.scrollTop = 0; box.dataset.view = name;
+  if ($('veil').hidden) resume = paused; if (live0) store.set(); endPurge(); paused = true; pauseIcon(); const v = VIEWS[name](arg), box = $('veil').firstElementChild, acts = [...(v.cards ?? []).map(c => c[2]), ...v.b.map(b => b[1])];
+  box.innerHTML = `<h1>${v.h}</h1>${v.p ? `<p>${v.p}</p>` : ''}${v.cards ? `<div class="cards">${v.cards.map(([t, d]) => `<button><b>${t}</b><span>${d}</span></button>`).join('')}</div>` : ''}${v.list ? `<ul>${v.list}</ul>` : ''}${v.body ?? ''}${v.after ?? ''}<div class="btns">${v.b.map(([t]) => `<button>${t}</button>`).join('')}</div>`;
+  box.querySelectorAll('.cards button, .btns button').forEach((b, i) => { b.onclick = () => { wake(); acts[i](); }; }); v.bind?.(box); $('veil').hidden = false; box.scrollTop = 0; box.dataset.view = name;
 }
 
 const cross = '<svg viewBox="0 0 22 22" width="22" height="22" aria-hidden="true"><path d="M3 3l16 16M19 3L3 19" stroke="#10211F" stroke-width="4"/></svg>';
@@ -311,12 +331,28 @@ function ui() {
   put($('mw'), `${f(s.power.used, 1)} de ${f(s.power.max + s.power.batt)} MW`); $('segs').classList.toggle('over', over); const lit = Math.round(12 * Math.min(1, s.power.used / (s.power.max + s.power.batt || 1))); [...$('segs').children].forEach((e, i) => e.classList.toggle('on', i < lit));
   put($('cr'), f(Math.floor(s.credits))); put($('wave'), `Ola ${s.wave}`); put($('dc'), f(s.mix[0])); put($('dg'), f(s.mix[1])); put($('dj'), s.ddos ? f(s.junk) : ''); $('dj').previousElementSibling.hidden = !s.ddos; $('undo').disabled = !undo.length;
   if (scene === 'rack' && !rackNode()) return go('sala'); shop();
+  warnings(); guideBar();
   if (scene === 'sala') $('tabs').querySelectorAll('button').forEach(b => { const l = b.dataset.l; b.setAttribute('aria-pressed', l === layer); b.classList.toggle('new', l !== layer && LAYERS[l].shop.some(t => fresh.has(t))); });
   if (scene === 'rack') { const ps = rackNode().parts.filter(p => S.tunes(p) && !p.x); $('tabs').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', ps.length > 0 && ps.every(p => p.m === b.dataset.m))); }
   if (scene === 'fuera') put($('tabs').firstChild, `Llegan ${f(s.outMW ?? 0, 1)} MW de fuera`);
-  let m = note && performance.now() < note.until ? note : tool ? { text: tool.move ? 'Toca un hueco libre para moverla' : tool.dup ? `Toca un hueco libre para copiar ${S.byId(s, tool.dup)?.name}` : tool.part ? `${S.PARTS[tool.part].text}. Toca un hueco del rack` : tool.out ? S.OUT[tool.out].text : `Toca un hueco libre para poner: ${S.TYPES[tool.type].name}` } : scene === 'rack' ? rackHint() : S.advice(s);
+  let m = note && performance.now() < note.until ? note : tool ? { text: tool.move ? 'Toca un hueco libre para moverla' : tool.dup ? `Toca un hueco libre para copiar ${S.byId(s, tool.dup)?.name}` : tool.part ? `${S.PARTS[tool.part].text}. Toca un hueco del rack` : tool.out ? S.OUT[tool.out].text : `Toca un hueco libre para poner: ${S.TYPES[tool.type].name}` } : scene === 'rack' ? rackHint() : S.advice(s); if (m?.lesson && G.active(s)) m = null;
   put($('msg'), m?.text ?? ''); $('msg').classList.toggle('bad', !!m?.bad); chart(); live();
 }
+// Avisos en los botones de las otras escenas: algo de allí pide atención.
+const sick = () => s.nodes.find(n => n.type === 'rack' && (n.off || n.temp > S.HOT || n.parts.some(p => p?.x)));
+const rackTab = () => sick() ?? S.byId(s, rackId) ?? s.nodes.find(n => n.type === 'rack');
+function warnings() {
+  const out = s.fee > 0.6 || s.brown < 1 || S.mixing(s) || s.out.nodes.some(n => n.type !== 'coil' && !s.out.lines.some(l => l.from === n.id));
+  const mark = (b, on) => { b.classList.toggle('warn', !!on); b.setAttribute('aria-label', b.textContent + (on ? ', hay un aviso' : '')); };
+  const f = $('nav').querySelector('[data-go=fuera]'), r = $('nav').querySelector('[data-go=rack]');
+  if (f) mark(f, out && scene !== 'fuera');
+  if (r) { const n = scene === 'rack' ? rackNode() : rackTab(); if (n) put(r, n.name); mark(r, scene !== 'rack' && sick()); }
+}
+function guideBar() {
+  if (live0 && !s.over && G.active(s)) { const k = G.advance(s); if (k) { play.good(); say(G.active(s) ? `Objetivo cumplido: +${k * G.PRIZE} créditos` : `Guía terminada: +${k * G.PRIZE} créditos`); store.set(); } }
+  const t = live0 ? G.goal(s) : null; $('goal').hidden = !t; if (t) put($('goal').firstElementChild, `Objetivo ${t.n} de ${t.of}. ${t.text}`);
+}
+$('goal').lastElementChild.onclick = () => { G.hide(s); store.set(); say('Guía oculta. Puedes recuperarla en el menú de pausa'); ui(); };
 function rackHint() {
   const n = rackNode(), x = S.specs(n, s), f = A.fmt, heat = (x.heat[0] + x.heat[1]) / x.cool; if (18 + heat > 105) return { bad: true, text: 'A tope se apagará: necesita ventilación o agua' };
   return { text: `CPU ${f(x.cap[0])} y GPU ${f(x.cap[1])} Gb/s. Calor ${f(heat)}, gasto ${f(x.idle + x.mw[0] + x.mw[1], 1)} MW` };

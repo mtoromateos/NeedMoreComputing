@@ -60,6 +60,13 @@ export function pasteCost(s, n, d) {
   for (const t in PARTS) { const k = l => l.filter(p => p?.t === t && !p.x).length, diff = k(d.parts) - k(n.parts); c += diff > 0 ? diff * partCost(s, t) : diff * PARTS[t].cost * 0.6; }
   return Math.round(c);
 }
+// Pega un plano en varios racks de una vez: o alcanza para todos o no se toca ninguno.
+export function pasteMany(s, racks, d) {
+  const total = racks.reduce((a, n) => a + pasteCost(s, n, d), 0); if (s.credits < total) return { err: `Pegar cuesta ${total} créditos` };
+  const before = racks.map(n => ({ n, lvl: n.lvl, parts: n.parts })), had = s.credits;
+  for (const n of racks) paste({ credits: Infinity, perks: s.perks }, n, d);
+  s.credits = had - total; return { cost: total, before };
+}
 export function paste(s, n, d) {
   const cost = pasteCost(s, n, d); if (s.credits < cost) return { err: `Pegar cuesta ${cost} créditos` };
   const lvl = Math.max(n.lvl, d.lvl); s.credits -= cost; n.lvl = lvl;
