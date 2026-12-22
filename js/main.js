@@ -142,7 +142,7 @@ addEventListener('keydown', e => { if (e.key === 'Escape') { if (tool || sel) { 
 
 // ---------- interfaz ----------
 // Cada pestaña de la sala enseña solo sus construcciones.
-const LAYERS = { Datos: { name: 'Computación', shop: ['rack', 'router', 'filter', 'cache'] }, Calor: { name: 'Refrigeración', shop: ['fan', 'pump', 'radiator'] }, 'Energía': { name: 'Energía', shop: ['generator', 'battery'] } };
+const LAYERS = { Datos: { name: 'Datos', shop: ['rack', 'router', 'filter', 'cache'] }, Calor: { name: 'Refrigeración', shop: ['fan', 'pump', 'radiator'] }, 'Energía': { name: 'Energía', shop: ['generator', 'battery'] } };
 const MODES = ['uv', 'std', 'oc'], fresh = new Set(); // recién desbloqueadas
 // Cada escena llena la bandeja con lo suyo: { id, name, cost, lock, icon, tool }
 function items() {
@@ -357,10 +357,11 @@ function draw(now) {
   if (tool) for (let r = 0; r < s.rows; r++) for (let c = 0; c < s.cols; c++) if (!S.at(s, c, r)) { const x = A.PAD + c * A.CW + 14, y = A.TOP + r * A.CH + 44; g.strokeStyle = A.C.top; g.lineWidth = 3; g.setLineDash([10, 8]); g.strokeRect(x, y, A.CW - 28, 116); g.setLineDash([]); }
   if (layer === 'Energía') for (const p of A.powerPaths(s).values()) A.powerLine(g, p);
   for (const n of s.nodes) if (n.type === 'uplink' || n.type === 'intake' || n.type === 'drain') { // lo que llega por fuera del casco
-    const p = A.center(n), d = { N: [0, -1], S: [0, 1], O: [-1, 0], E: [1, 0] }[S.sideOf(s, n)]; g.setLineDash([]); g.strokeStyle = '#0B1F1E'; g.lineWidth = 15; g.beginPath(); g.moveTo(p.x, p.y); g.lineTo(p.x + d[0] * 900, p.y + d[1] * 900); g.stroke(); g.strokeStyle = n.type === 'uplink' ? (n.on && s.cut !== n.id ? A.C.data : '#41625D') : n.type === 'drain' && n.temp > S.CLEAN ? A.C.heat : A.C.water; g.lineWidth = 10; g.stroke();
+    g.globalAlpha = layer === (n.type === 'uplink' ? 'Datos' : 'Calor') ? 1 : 0.32;
+    const p = A.center(n), d = { N: [0, -1], S: [0, 1], O: [-1, 0], E: [1, 0] }[S.sideOf(s, n)]; g.setLineDash([]); g.strokeStyle = '#0B1F1E'; g.lineWidth = 15; g.beginPath(); g.moveTo(p.x, p.y); g.lineTo(p.x + d[0] * 900, p.y + d[1] * 900); g.stroke(); g.strokeStyle = n.type === 'uplink' ? (n.on && s.cut !== n.id ? A.C.data : '#41625D') : n.type === 'drain' && n.temp > S.CLEAN ? A.C.heat : A.C.water; g.lineWidth = 10; g.stroke(); g.globalAlpha = 1;
   }
   const view = n => ({ layer, t: anim, mw: n.type === 'generator' ? S.genMW(s) : S.nodePower(n, s), cut: s.cut === n.id, hull: n.c === 0 || n.c === s.cols - 1, side: S.PORTS.includes(n.type) ? S.sideOf(s, n) : '' });
-  g.globalAlpha = layer === 'Energía' ? 0.32 : 1;
+  g.globalAlpha = layer === 'Calor' ? 1 : 0.32; // cada red solo resalta en su pestaña
   for (const k of s.pipes) { const to = S.byId(s, k.to), e = S.byId(s, k.from).type; A.drawPipe(g, A.pipePath(s, k), to.run === false || to.dry ? 0 : anim, { id: k.id, hot: e === 'drain' && to.temp > S.CLEAN, back: e === 'drain' || e === 'rack', sel: sel?.p === k.id || (flash?.id === k.id && now - flash.t < 260) }); }
   g.globalAlpha = layer === 'Datos' ? 1 : 0.32;
   for (const k of s.cables) A.drawCable(g, A.cablePath(s, k), k, phase.get(k.id) || 0, { sel: sel?.k === k.id || (flash?.id === k.id && now - flash.t < 260) }); g.globalAlpha = 1;
