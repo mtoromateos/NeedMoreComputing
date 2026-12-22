@@ -1,5 +1,6 @@
 import test from 'node:test'; import assert from 'node:assert/strict';
 import * as S from '../js/sim.js';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import * as G from '../js/guide.js';
 const run = (s, sec, f) => { const ev = []; for (let i = 0; i < sec * 10; i++) { f?.(s); ev.push(...S.step(s)); } return ev; };
 // Sala con todo desbloqueado.
@@ -203,4 +204,12 @@ test('un plano se pega en varios racks o en ninguno', () => {
   assert.ok(S.pasteMany(s, racks, d).err); assert.equal(racks[0].parts[4], null); assert.equal(s.credits, each * 2 - 1);
   s.credits = each * 2; const r = S.pasteMany(s, racks, d); assert.equal(r.cost, each * 2); assert.equal(s.credits, 0);
   assert.equal(racks[1].parts[4].m, 'oc'); assert.notEqual(racks[0].parts[4], racks[1].parts[4]); assert.equal(r.before[0].parts[4], null);
+});
+
+test('la aplicación instalada guarda todos sus archivos', () => {
+  const root = new URL('../', import.meta.url), sw = readFileSync(new URL('sw.js', root), 'utf8');
+  const listed = [...sw.matchAll(/^  '([^']+)',$/gm)].map(m => m[1]);
+  for (const a of listed) assert.ok(existsSync(new URL(a, root)), `falta ${a}`);
+  for (const dir of ['js', 'fonts', 'icons']) for (const f of readdirSync(new URL(`${dir}/`, root))) if (!f.endsWith('.txt')) assert.ok(listed.includes(`${dir}/${f}`), `sw.js no guarda ${dir}/${f}`);
+  for (const i of JSON.parse(readFileSync(new URL('manifest.webmanifest', root), 'utf8')).icons) assert.ok(listed.includes(i.src));
 });

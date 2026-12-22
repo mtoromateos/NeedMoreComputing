@@ -1,3 +1,5 @@
+@font-face{font-family:'Archivo';font-weight:400 900;font-stretch:62% 125%;font-display:swap;src:url(fonts/archivo.woff2) format('woff2')}
+@font-face{font-family:'Archivo Narrow';font-weight:700;font-display:swap;src:url(fonts/archivo-narrow.woff2) format('woff2')}
 :root{--data:#4FE07C;--ink:#10211F;--front:#D3DACA;--top:#EDF1E3;--side:#93A292;--sea:#0D2B31;--shade:#143632;--heat:#FF5B35}
 *{box-sizing:border-box;min-width:0}
 html,body{height:100%;margin:0;overflow:hidden;overscroll-behavior:none}

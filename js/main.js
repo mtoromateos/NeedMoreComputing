@@ -3,6 +3,7 @@ import * as S from './sim.js';
 import * as A from './art.js';
 import * as O from './scenes.js';
 import * as G from './guide.js';
+import { installable, install } from './install.js';
 import { sound, wake, play } from './sound.js';
 
 const $ = id => document.getElementById(id), SLOTS = [1, 2, 3], keyOf = i => `sala-submarina-${i}`, CURRENT = 'sala-submarina-actual';
@@ -196,7 +197,8 @@ const olas = n => `${n} ${n === 1 ? 'ola' : 'olas'}`, cap1 = t => t[0].toUpperCa
 const forecast = n => [0, 1, 2].slice(0, n).map(i => { const w = s.wave + i, e = S.eventsOf(w).map(S.eventText); return `<li><b>Ola ${w}</b><span>${S.gpuBase(w) ? `CPU ${A.fmt(S.peakOf(s, w) * (1 - S.gpuBase(w)))}, GPU ${A.fmt(S.peakOf(s, w) * S.gpuBase(w))}` : `CPU ${A.fmt(S.peakOf(s, w))}`} Gb/s${e.length ? `. ${cap1(e.join(' y '))}` : ''}</span></li>`; }).join('');
 const VIEWS = {
   pause: () => ({ h: 'En pausa', p: `Sala ${slot}, ${S.diffOf(s).name.toLowerCase()}. ${s.best ? `Has superado ${olas(s.best)}.` : 'Meta: superar la ola ' + S.GOAL + '.'}${S.diffOf(s).lives ? ` Fallos: ${s.fails} de ${S.diffOf(s).lives}.` : ''}`,
-    b: [['Continuar', () => setPause(false)], ['Construir en pausa', () => setPause(true, false)], ['Próximas olas', () => menu('next')], ['Mejoras', () => menu('perks')], ['Planos', () => menu('plans')], ['Salas', () => menu('rooms')], [`Guía: ${G.active(s) ? 'sí' : 'no'}`, () => { if (G.active(s)) G.hide(s); else G.show(s); store.set(); ui(); menu('pause'); }], [`Sonido: ${sound.on ? 'sí' : 'no'}`, () => { sound.on = !sound.on; if (sound.on) play.snap(); menu('pause'); }]] }),
+    b: [['Continuar', () => setPause(false)], ['Construir en pausa', () => setPause(true, false)], ['Próximas olas', () => menu('next')], ['Mejoras', () => menu('perks')], ['Planos', () => menu('plans')], ['Salas', () => menu('rooms')], [`Guía: ${G.active(s) ? 'sí' : 'no'}`, () => { if (G.active(s)) G.hide(s); else G.show(s); store.set(); ui(); menu('pause'); }], [`Sonido: ${sound.on ? 'sí' : 'no'}`, () => { sound.on = !sound.on; if (sound.on) play.snap(); menu('pause'); }], ...(installable() ? [['Instalar en el móvil', async () => { const steps = await install(); if (steps) menu('install', steps); else menu('pause'); }]] : [])] }),
+  install: steps => ({ h: 'Instalar', p: steps, b: [['Volver', () => menu('pause')]] }),
   next: () => ({ h: 'Próximas olas', list: forecast(3), b: [['Continuar', () => setPause(false)], ['Construir en pausa', () => setPause(true, false)]] }),
   perks: () => { const own = Object.keys(S.PERKS).filter(k => S.perk(s, k)); return { h: 'Mejoras', p: own.length ? '' : 'Todavía ninguna. Eliges una cada dos olas superadas.', list: own.map(k => `<li><b>${S.PERKS[k].name} ${S.perk(s, k)} de ${S.MAX_PERK}</b><span>${S.PERKS[k].text}${S.perk(s, k) > 1 ? ' (por nivel)' : ''}</span></li>`).join(''), b: [['Volver', () => menu('pause')]] }; },
   offer: () => ({ h: 'Elige una mejora', p: `Es para toda la sala. ${s.picks > 1 ? `Te quedan ${s.picks} por elegir.` : ''}`, cards: s.offer.map(k => [S.PERKS[k].name + (S.perk(s, k) ? ` (nivel ${S.perk(s, k) + 1})` : ''), S.PERKS[k].text, () => { S.choose(s, k); play.good(); store.set(); setPause(false); ui(); }]), after: `<h2>Lo que viene</h2><ul>${forecast(2)}</ul>`, b: [['Ver la sala antes de elegir', () => setPause(true, false)]] }),
