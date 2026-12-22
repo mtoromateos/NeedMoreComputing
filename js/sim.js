@@ -14,6 +14,7 @@ export const CABLE_CAP = 60;      // Gb/s por cable; engrosarlo suma otro tanto
 export const CABLE_UP = [60, 120];
 export const cableCap = (k, s) => CABLE_CAP * (1 + (k.lvl ?? 0)) * (1 + 0.2 * perk(s, 'fibre'));
 export const HOT = 85, TRIP = 100, RESTART = 60, AMBIENT = 18;
+export const SLOW = 40;             // ms: a partir de aquí se cobra un 40 % menos
 export const CLEAN = 28;            // °C: el agua que sale más caliente se paga
 const FEE = 0.08, OPEN = 0.9;
 const LATE = 0.8, PRICE = 0.12, GPU_PAY = 1.6, CACHEABLE = 0.3, UPLINK_BUFFER = 90;
@@ -46,6 +47,7 @@ export function newGame(diff = 'normal', seed = Math.floor(Math.random() * 2 ** 
   const r = add(s, 'router', 1, 0), a = add(s, 'rack', 1, 1), b = add(s, 'rack', 2, 1);
   add(s, 'generator', 2, 0); add(s, 'intake', -1, 2); add(s, 'drain', 4, 2);
   for (const [x, y] of [[n, r], [r, a], [r, b]]) s.cables.push(cable(s, x.id, y.id));
+  s.served = loadAt(s, 0); // la media arranca en lo normal: si no, la latencia se dispara al empezar
   return s;
 }
 
@@ -403,7 +405,7 @@ export function step(s) {
   const ping = live.reduce((a, u) => a + u.load * PING[sideOf(s, u)], 0);
   s.latency = ema(s.latency, Math.min(999, 12 + ping + 45 * waiting / Math.max(1, s.served)), 0.05);
   s.credits = Math.max(0, s.credits - fee * DT);
-  s.credits += pay * priceAt(s.wave) * diffOf(s).price * (1 + 0.1 * perk(s, 'rate')) * (s.latency < 40 ? 1 : 0.6);
+  s.credits += pay * priceAt(s.wave) * diffOf(s).price * (1 + 0.1 * perk(s, 'rate')) * (s.latency < SLOW ? 1 : 0.6);
   s.waveServed += served; s.waveLost += lost;
   const sec = Math.floor(s.t), last = s.history[s.history.length - 1];
   if (last && last[0] === sec) { last[1] += served; last[2] += lost; } else s.history.push([sec, served, lost]);
@@ -463,6 +465,10 @@ export function advice(s) {
   const full = s.cables.find(k => k.jam > 0.6 && k.flow > cableCap(k, s) * 0.95);
   if (full) return { bad: true, text: `Cable lleno en ${byId(s, full.from).name}: tócalo para engrosarlo o tiende otro` };
   if (s.cables.some(k => k.jam > 0.6)) return { bad: true, text: 'Hay un atasco: añade un rack o reparte por otro cable' };
+  if (s.latency >= SLOW) {
+    const line = s.nodes.reduce((a, n) => n.q > (a?.q ?? 1) ? n : a, null);
+    return { bad: true, text: `Latencia alta: cobras un 40 % menos.${line ? ` Hay cola en ${line.name}` : ''}` };
+  }
   if (racks.length < 3) return s.credits < costOf(s, 'rack')
     ? { lesson: true, text: `Los datos servidos dan créditos. Con ${costOf(s, 'rack')} podrás poner otro rack` }
     : { lesson: true, text: 'Toca Rack y luego un hueco libre de la sala' };

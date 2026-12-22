@@ -213,3 +213,8 @@ test('la aplicación instalada guarda todos sus archivos', () => {
   for (const dir of ['js', 'fonts', 'icons']) for (const f of readdirSync(new URL(`${dir}/`, root))) if (!f.endsWith('.txt')) assert.ok(listed.includes(`${dir}/${f}`), `sw.js no guarda ${dir}/${f}`);
   for (const i of JSON.parse(readFileSync(new URL('manifest.webmanifest', root), 'utf8')).icons) assert.ok(listed.includes(i.src));
 });
+
+test('la latencia no se dispara al empezar y avisa de lo que cuesta', () => {
+  for (const d of Object.keys(S.DIFFS)) { const s = S.newGame(d, 1); run(s, 20, () => assert.ok(s.latency < S.SLOW, `${d}: ${s.latency}`)); }
+  const s = S.newGame('normal', 1); run(s, 5); s.latency = 90; assert.match(S.advice(s).text, /40 % menos/);
+});

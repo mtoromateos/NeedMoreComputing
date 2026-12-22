@@ -329,7 +329,7 @@ function live() {
 }
 function ui() {
   const f = A.fmt, sv = S.service(s) * 100, over = s.brown < 1;
-  put($('sla'), `${sv > 99.94 ? '100' : f(sv, 1)} %`); $('sla').classList.toggle('bad', sv < 95); put($('lat'), `${f(s.latency)} ms`); $('lat').classList.toggle('bad', s.latency >= 40);
+  put($('sla'), `${sv > 99.94 ? '100' : f(sv, 1)} %`); $('sla').classList.toggle('bad', sv < 95); put($('lat'), `${f(s.latency)} ms`); $('lat').classList.toggle('bad', s.latency >= S.SLOW);
   put($('mw'), `${f(s.power.used, 1)} de ${f(s.power.max + s.power.batt)} MW`); $('segs').classList.toggle('over', over); const lit = Math.round(12 * Math.min(1, s.power.used / (s.power.max + s.power.batt || 1))); [...$('segs').children].forEach((e, i) => e.classList.toggle('on', i < lit));
   put($('cr'), f(Math.floor(s.credits))); put($('wave'), `Ola ${s.wave}`); put($('dc'), f(s.mix[0])); put($('dg'), f(s.mix[1])); put($('dj'), s.ddos ? f(s.junk) : ''); $('dj').previousElementSibling.hidden = !s.ddos; $('undo').disabled = !undo.length;
   if (scene === 'rack' && !rackNode()) return go('sala'); shop();
@@ -351,10 +351,12 @@ function warnings() {
   if (r) { const n = scene === 'rack' ? rackNode() : rackTab(); if (n) put(r, n.name); mark(r, scene !== 'rack' && sick()); }
 }
 function guideBar() {
-  if (live0 && !s.over && G.active(s)) { const k = G.advance(s); if (k) { play.good(); say(G.active(s) ? `Objetivo cumplido: +${k * G.PRIZE} créditos` : `Guía terminada: +${k * G.PRIZE} créditos`); store.set(); } }
-  const t = live0 ? G.goal(s) : null; $('goal').hidden = !t; if (t) put($('goal').firstElementChild, `Objetivo ${t.n} de ${t.of}. ${t.text}`);
+  if (live0 && !s.over && G.active(s)) { const k = G.advance(s); if (k) { play.good(); say(G.active(s) ? `Objetivo cumplido: +${k * G.PRIZE} créditos${folded() ? `. Ahora: ${G.goal(s).text}` : ''}` : `Guía terminada: +${k * G.PRIZE} créditos`); store.set(); } }
+  const t = live0 ? G.goal(s) : null; $('goal').hidden = !t || folded(); $('chip').hidden = !t || !folded() || (scene === 'rack' && s.plans.length > 0 && innerWidth < 360); // ahí no cabe
+  if (t) { put($('goal').firstElementChild, `Objetivo ${t.n} de ${t.of}. ${t.text}`); put($('chip'), `${t.n}/${t.of}`); $('chip').setAttribute('aria-label', `Ver el objetivo ${t.n} de ${t.of}`); }
 }
-$('goal').lastElementChild.onclick = () => { G.hide(s); store.set(); say('Guía oculta. Puedes recuperarla en el menú de pausa'); ui(); };
+const FOLD = 'sala-submarina-guia', folded = () => raw.get(FOLD) === 'plegada', fold = on => { raw.set(FOLD, on ? 'plegada' : 'abierta'); ui(); };
+$('goal').onclick = () => fold(true); $('chip').onclick = () => fold(false);
 function rackHint() {
   const n = rackNode(), x = S.specs(n, s), f = A.fmt, heat = (x.heat[0] + x.heat[1]) / x.cool; if (18 + heat > 105) return { bad: true, text: 'A tope se apagará: necesita ventilación o agua' };
   return { text: `CPU ${f(x.cap[0])} y GPU ${f(x.cap[1])} Gb/s. Calor ${f(heat)}, gasto ${f(x.idle + x.mw[0] + x.mw[1], 1)} MW` };
