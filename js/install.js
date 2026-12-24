@@ -1,5 +1,5 @@
-// Instalar el juego en el móvil. Dentro de claude.ai no hay nada que instalar y no se hace nada.
-const own = !window.claude && location.protocol !== 'file:';
+// Instalar el juego en el móvil. Dentro de otra página (claude.ai, itch.io) no hay nada que instalar y no se hace nada.
+const own = !window.claude && window.top === window.self && location.protocol !== 'file:';
 const standalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 const apple = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 let prompt = null; // Android y Chrome avisan cuando se puede instalar
